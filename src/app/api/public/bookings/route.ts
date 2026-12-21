@@ -18,6 +18,38 @@ import { emailLayout, escapeHtml, sendEmail } from "@/lib/notifications";
 const SITE_URL =
   process.env.NEXT_PUBLIC_SITE_URL ?? "https://agendaeasy.it";
 
+/** Prenotazioni future confermate per telefono nella stessa attività. */
+const MAX_UPCOMING_PER_PHONE = 3;
+
+// Limite per IP (best effort: vale per istanza serverless). Ferma gli script
+// che provano a riempire l'agenda di un'attività in sequenza.
+const IP_WINDOW_MS = 10 * 60 * 1000;
+const IP_MAX_ATTEMPTS = 10;
+const ipAttempts = new Map<string, { count: number; reset: number }>();
+
+function clientIp(request: Request): string {
+  // Su Vercel x-real-ip lo imposta l'edge (non arriva dal client).
+  return (
+    request.headers.get("x-real-ip") ??
+    request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ??
+    "unknown"
+  );
+}
+
+function ipRateLimited(ip: string): boolean {
+  const now = Date.now();
+  if (ipAttempts.size > 5000) {
+    for (const [key, entry] of ipAttempts) if (entry.reset < now) ipAttempts.delete(key);
+  }
+  const entry = ipAttempts.get(ip);
+  if (!entry || entry.reset < now) {
+    ipAttempts.set(ip, { count: 1, reset: now + IP_WINDOW_MS });
+    return false;
+  }
+  entry.count += 1;
+  return entry.count > IP_MAX_ATTEMPTS;
+}
+
 const RPC_ERROR_STATUS: Record<string, number> = {
   business_not_found: 404,
   service_not_found: 404,
@@ -27,6 +59,10 @@ const RPC_ERROR_STATUS: Record<string, number> = {
 };
 
 export async function POST(request: Request) {
+  if (ipRateLimited(clientIp(request))) {
+    return Response.json({ error: "rate_limited" }, { status: 429 });
+  }
+
   let body: unknown;
   try {
     body = await request.json();
@@ -53,6 +89,27 @@ export async function POST(request: Request) {
     .maybeSingle();
   if (!business) {
     return Response.json({ error: "business_not_found" }, { status: 404 });
+  }
+
+  // Uno stesso telefono non può accumulare prenotazioni future senza limite
+  // (prima uno script poteva riempire l'intera agenda di un'attività).
+  const { data: existingCustomer } = await supabase
+    .from("customers")
+    .select("id")
+    .eq("business_id", business.id)
+    .eq("phone", input.customer_phone)
+    .maybeSingle();
+  if (existingCustomer) {
+    const { count } = await supabase
+      .from("appointments")
+      .select("id", { count: "exact", head: true })
+      .eq("business_id", business.id)
+      .eq("customer_id", existingCustomer.id)
+      .eq("status", "confirmed")
+      .gt("starts_at", new Date().toISOString());
+    if ((count ?? 0) >= MAX_UPCOMING_PER_PHONE) {
+      return Response.json({ error: "too_many_bookings" }, { status: 429 });
+    }
   }
 
   // Riconvalida sul server: l'orario richiesto deve stare tra gli slot che il
