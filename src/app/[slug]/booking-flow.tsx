@@ -191,6 +191,9 @@ const COPY: Record<Lang, BookingCopy> = {
       slot_taken: "Questo orario è appena stato occupato. Scegline un altro.",
       slot_in_past: "Questo orario è già passato. Scegline un altro.",
       invalid_input: "Controlla nome e telefono e riprova.",
+      too_many_bookings:
+        "Hai già troppe prenotazioni future in questa attività. Annullane una o contatta l'attività.",
+      rate_limited: "Troppi tentativi di fila. Attendi qualche minuto e riprova.",
     },
     genericError: "Operazione non riuscita. Riprova.",
     connError: "Errore di connessione. Controlla la tua rete e riprova.",
@@ -242,6 +245,9 @@ const COPY: Record<Lang, BookingCopy> = {
       slot_taken: "This slot was just taken. Please pick another one.",
       slot_in_past: "This slot has already passed. Please pick another one.",
       invalid_input: "Check your name and phone number and try again.",
+      too_many_bookings:
+        "You already have too many upcoming bookings here. Cancel one or contact the business.",
+      rate_limited: "Too many attempts in a row. Please wait a few minutes and try again.",
     },
     genericError: "Something went wrong. Please try again.",
     connError: "Connection error. Check your network and try again.",
