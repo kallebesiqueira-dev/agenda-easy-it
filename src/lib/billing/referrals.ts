@@ -59,7 +59,7 @@ export async function getReferralSummary(): Promise<ReferralSummary | null> {
 
 /**
  * Recalcula a cortesia do INDICADOR quando a assinatura de um indicado muda de
- * status e ajusta a cobrança dele (chamado pelo webhook da Asaas). Sem indicador, não faz nada.
+ * status e ajusta a cobrança dele (chamado pelo webhook da Stripe). Sem indicador, não faz nada.
  */
 export async function refreshReferralCompForReferred(
   referredBusinessId: string
@@ -79,6 +79,6 @@ export async function refreshReferralCompForReferred(
     console.error("refresh_referral_comp error", error.message);
     return;
   }
-  // Ganhou ou perdeu a gratuidade: pausa ou retoma a cobrança na Asaas.
+  // Ganhou ou perdeu a gratuidade: pausa ou retoma a cobrança na Stripe.
   await syncReferralBilling(ref.referrer_business_id as string);
 }

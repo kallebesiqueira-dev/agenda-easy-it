@@ -344,7 +344,7 @@ function InviteForm({
           {candidates.map((c) => (
             <option key={c.id} value={c.id}>
               {c.name}
-              {c.access === "invited" ? " (gerar novo convite)" : ""}
+              {c.access === "invited" ? tr(" (crea un nuovo invito)", " (create a new invite)") : ""}
             </option>
           ))}
           <option value="new">{tr("+ Nuovo collaboratore", "+ New team member")}</option>

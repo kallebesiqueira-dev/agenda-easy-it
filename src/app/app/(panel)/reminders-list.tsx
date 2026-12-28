@@ -55,7 +55,7 @@ export function RemindersList({ dayLabel, items }: { dayLabel: string; items: Re
                 <span className="block truncate text-sm font-semibold">{i.customerName}</span>
                 <span className="block truncate text-xs text-[var(--label-2)]">
                   {i.serviceName}
-                  {i.hasEmail && " · recebe e-mail"}
+                  {i.hasEmail && tr(" · riceve l'e-mail", " · gets the e-mail")}
                 </span>
               </span>
               <a

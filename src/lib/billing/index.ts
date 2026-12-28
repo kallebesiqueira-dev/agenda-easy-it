@@ -120,7 +120,7 @@ const COMPED_ACCESS: SubscriptionAccess = {
 /**
  * Lê a assinatura do negócio e aplica a política de acesso. Usa service role
  * porque o funcionário também depende desta checagem, mas não pode ler a linha
- * (tem o CPF/CNPJ do dono). O businessId deve vir da sessão (getCurrentBusiness)
+ * (contém dados do titular). O businessId deve vir da sessão (getCurrentBusiness)
  * e `subscription` não pode ir inteira para o navegador.
  */
 export async function getSubscriptionAccess(

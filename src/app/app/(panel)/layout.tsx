@@ -21,7 +21,7 @@ const MANAGER_NAV = perLang((tr: Tr): Group[] => ([
   {
     items: [
       { href: "/app", label: tr("Agenda", "Calendar") },
-      { href: "/app/admin", label: tr("Pannello titolare", "Admin panel") },
+      { href: "/app/admin", label: tr("Pannello titolare", "Admin panel"), short: tr("Pannello", "Admin") },
       { href: "/app/clienti", label: tr("Clienti", "Clients") },
     ],
   },

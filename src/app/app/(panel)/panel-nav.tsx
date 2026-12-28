@@ -29,7 +29,7 @@ import {
   IconWallet,
 } from "@/components/icons";
 
-type Item = { href: string; label: string };
+type Item = { href: string; label: string; short?: string };
 /** Seção da sidebar: `label` opcional (o primeiro grupo fica sem título, no topo). */
 export type Group = { label?: string; items: Item[] };
 
@@ -229,7 +229,7 @@ export function TabBar({
           return (
             <Link key={item.href} href={item.href} aria-current={active ? "page" : undefined} className={tabClass(active)}>
               <Icon size={25} strokeWidth={active ? 2.2 : 1.75} />
-              {item.label}
+              {item.short ?? item.label}
             </Link>
           );
         })}

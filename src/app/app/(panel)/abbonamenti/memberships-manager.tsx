@@ -509,14 +509,14 @@ function EnrollForm({
           {plans.map((p) => (
             <option key={p.id} value={p.id}>
               {p.name} — {formatEUR(p.price_minor)}
-              {p.period_months ? `/${p.period_months}m` : " (avulso)"}
+              {p.period_months ? `/${p.period_months}m` : tr(" (una tantum)", " (one-off)")}
             </option>
           ))}
         </select>
         {plan && (
           <span className="mt-1 block text-xs text-[var(--label-3)]">
             {formatEUR(plan.price_minor)}
-            {plan.period_months ? ` ${every(plan.period_months, tr)}` : " (pacote avulso)"}
+            {plan.period_months ? ` ${every(plan.period_months, tr)}` : tr(" (una tantum)", " (one-off)")}
             {plan.included_services ? ` · ${plural(plan.included_services, tr("servizio incluso", "service included"), tr("servizi inclusi", "services included"))}` : ""}
           </span>
         )}
@@ -739,7 +739,7 @@ function PlansView({
                     <button type="button" onClick={() => setEditing(p.id)} className="text-left">
                       <span className="block font-semibold [overflow-wrap:anywhere]">{p.name}</span>
                       <span className="block text-[13px] text-[var(--label-2)] sm:hidden">
-                        {p.period_months ? every(p.period_months, tr) : "avulso"}
+                        {p.period_months ? every(p.period_months, tr) : tr("una tantum", "one-off")}
                         {!p.active && tr(" · non attivo", " · inactive")}
                       </span>
                     </button>

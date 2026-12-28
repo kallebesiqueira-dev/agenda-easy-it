@@ -412,7 +412,7 @@ export interface Subscription {
   trial_ends_at: string;
   overdue_since: string | null;
   last_paid_at: string | null;
-  /** Pausada na Asaas pela gratuidade do Indique e ganhe. */
+  /** Pausada na Stripe pela gratuidade do Indique e ganhe. */
   billing_paused_at: string | null;
   /** Cancelada pelo dono: acesso até o fim do período pago. */
   access_until: string | null;
