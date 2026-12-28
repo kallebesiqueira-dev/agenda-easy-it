@@ -218,7 +218,7 @@ export function ProductsManager({
                               <tr key={p.id}>
                                 <td>
                                   <button type="button" onClick={() => setEditing(p.id)} className="flex min-w-0 items-center gap-3 text-left">
-                                    <Thumb src={mediaUrl(p.image_path)} icon={IconBag} />
+                                    <Thumb whole src={mediaUrl(p.image_path)} icon={IconBag} />
                                     <span className="min-w-0">
                                       <span className="block font-semibold [overflow-wrap:anywhere]">{p.name}</span>
                                       {p.sku && <span className="hidden text-[13px] text-[var(--label-2)] sm:block">{p.sku}</span>}
@@ -505,6 +505,7 @@ function ProductForm({
         )}
       </div>
       <PhotoField
+        whole
         previewUrl={previewUrl}
         icon={IconBag}
         onPick={setImageFile}

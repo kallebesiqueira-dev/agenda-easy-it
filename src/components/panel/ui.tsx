@@ -120,11 +120,11 @@ export function Avatar({ name, src, size = 40 }: { name: string; src?: string | 
   );
 }
 
-/** Miniatura quadrada (foto do serviço/produto ou ícone). */
-export function Thumb({ src, icon: Icon }: { src?: string | null; icon: IconType }) {
+/** Miniatura quadrata (foto o icona). `whole` mostra la foto intera, senza tagli: serve ai prodotti. */
+export function Thumb({ src, icon: Icon, whole }: { src?: string | null; icon: IconType; whole?: boolean }) {
   return src ? (
     // eslint-disable-next-line @next/next/no-img-element
-    <img src={src} alt="" className="crm-pic size-11 shrink-0 rounded-[12px] object-cover" />
+    <img src={src} alt="" className={`crm-pic size-11 shrink-0 rounded-[12px] ${whole ? "bg-white object-contain p-0.5" : "object-cover"}`} />
   ) : (
     <span className="crm-pic grid size-11 shrink-0 place-items-center rounded-[12px] bg-[var(--tint-soft)] text-[var(--tint)]">
       <Icon size={22} />
