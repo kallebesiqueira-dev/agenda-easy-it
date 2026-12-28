@@ -16,17 +16,6 @@ export function Phone({ children, className = "" }: { children: ReactNode; class
   );
 }
 
-export function Mac({ children, className = "" }: { children: ReactNode; className?: string }) {
-  return (
-    <div className={className}>
-      <div className="lp-mac">
-        <div className="lp-mac-screen lp-screen-bg aspect-[16/10]">{children}</div>
-      </div>
-      <div className="lp-mac-foot" />
-    </div>
-  );
-}
-
 export type Appt = { time: string; end: string; name: string; service: string; price: string; status: string; tone: "tint" | "blue" | "red" };
 
 const TONE = {
@@ -68,27 +57,5 @@ export function Monogram({ letter, size = 34 }: { letter: string; size?: number 
     >
       {letter}
     </span>
-  );
-}
-
-/** Agenda del giorno (telefono). */
-export function MiniAgenda({ studio, day, appts, extra }: { studio: string; day: string; appts: Appt[]; extra?: ReactNode }) {
-  return (
-    <div className="flex h-full flex-col px-3.5">
-      <div className="flex items-center gap-2.5">
-        <Monogram letter={studio.charAt(0)} />
-        <div className="min-w-0">
-          <p className="truncate text-[13px] font-semibold">{studio}</p>
-          <p className="text-[8.5px] font-semibold tracking-[0.16em] text-[var(--label-2)] uppercase">AgendaEasy</p>
-        </div>
-      </div>
-      <p className="mt-5 text-[26px] leading-none font-bold tracking-[-0.035em]">{day}</p>
-      <GlassCard className="mt-3 overflow-hidden">
-        {extra}
-        {appts.map((a) => (
-          <ApptRow key={a.time + a.name} a={a} />
-        ))}
-      </GlassCard>
-    </div>
   );
 }

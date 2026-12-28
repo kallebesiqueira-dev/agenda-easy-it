@@ -40,8 +40,23 @@ export const IconBag = (p: IconProps) => (
 export const IconTicket = (p: IconProps) => (
   <Base {...p}><path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4Z" /><path d="M14 5v14" strokeDasharray="2 2.5" /></Base>
 );
+export const IconBolt = (p: IconProps) => (
+  <Base {...p}><path d="M13 3 5 13h5l-1 8 8-10h-5l1-8Z" /></Base>
+);
+export const IconUser = (p: IconProps) => (
+  <Base {...p}><circle cx="12" cy="8" r="3.5" /><path d="M5 20c.8-3.4 3.5-5.5 7-5.5s6.2 2.1 7 5.5" /></Base>
+);
+export const IconWallet = (p: IconProps) => (
+  <Base {...p}><rect x="3.5" y="6" width="17" height="13" rx="3" /><path d="M3.5 10h17" /><circle cx="16.5" cy="14.5" r="1.1" fill="currentColor" stroke="none" /></Base>
+);
 export const IconUsers = (p: IconProps) => (
   <Base {...p}><circle cx="9" cy="8.5" r="3.25" /><path d="M3.5 19.5c.6-3 2.9-5 5.5-5s4.9 2 5.5 5" /><path d="M15.5 5.6a3.2 3.2 0 0 1 0 5.8M17.5 14.8c1.5.7 2.6 2.4 3 4.7" /></Base>
+);
+export const IconShield = (p: IconProps) => (
+  <Base {...p}><path d="M12 3.2 5 6v5.6c0 4.3 3 7.9 7 9.2 4-1.3 7-4.9 7-9.2V6Z" /><path d="m9 12 2.2 2.2L15.5 10" /></Base>
+);
+export const IconLink = (p: IconProps) => (
+  <Base {...p}><path d="M10 14a4.5 4.5 0 0 0 6.4 0l3-3a4.5 4.5 0 0 0-6.4-6.4l-1 1" /><path d="M14 10a4.5 4.5 0 0 0-6.4 0l-3 3a4.5 4.5 0 0 0 6.4 6.4l1-1" /></Base>
 );
 export const IconClock = (p: IconProps) => (
   <Base {...p}><circle cx="12" cy="12" r="8.5" /><path d="M12 7.5V12l3 2" /></Base>
@@ -52,11 +67,19 @@ export const IconChart = (p: IconProps) => (
 export const IconSettings = (p: IconProps) => (
   <Base {...p}><path d="M4 7h9M17 7h3M4 17h3M11 17h9" /><circle cx="15" cy="7" r="2" /><circle cx="9" cy="17" r="2" /></Base>
 );
+export const IconHelp = (p: IconProps) => (
+  <Base {...p}><circle cx="12" cy="12" r="8.5" /><path d="M9.6 9.3a2.5 2.5 0 0 1 4.9.7c0 1.7-2.5 2-2.5 3.6" /><path d="M12 17h.01" /></Base>
+);
 export const IconChevronLeft = (p: IconProps) => (<Base {...p}><path d="m14.5 6-6 6 6 6" /></Base>);
 export const IconChevronRight = (p: IconProps) => (<Base {...p}><path d="m9.5 6 6 6-6 6" /></Base>);
+export const IconBell = (p: IconProps) => (<Base {...p}><path d="M6 8.5a6 6 0 0 1 12 0c0 6.5 2.8 8.5 2.8 8.5H3.2S6 15 6 8.5Z" /><path d="M10.2 20.5a2 2 0 0 0 3.6 0" /></Base>);
+export const IconChevronDown = (p: IconProps) => (<Base {...p}><path d="m6 9.5 6 6 6-6" /></Base>);
 export const IconCheck = (p: IconProps) => (<Base {...p}><path d="m5 12.5 4.5 4.5L19 7.5" /></Base>);
 export const IconCheckCircle = (p: IconProps) => (
   <Base {...p}><circle cx="12" cy="12" r="9" /><path d="m8 12.3 2.8 2.8L16.2 9.5" /></Base>
+);
+export const IconTrash = (p: IconProps) => (
+  <Base {...p}><path d="M4.5 7h15M9.5 7V5.5A1.5 1.5 0 0 1 11 4h2a1.5 1.5 0 0 1 1.5 1.5V7M6.5 7l.8 11.2A2 2 0 0 0 9.3 20h5.4a2 2 0 0 0 2-1.8L17.5 7M10.5 11v5M13.5 11v5" /></Base>
 );
 export const IconX = (p: IconProps) => (<Base {...p}><path d="M6.5 6.5l11 11M17.5 6.5l-11 11" /></Base>);
 export const IconPencil = (p: IconProps) => (
@@ -80,11 +103,18 @@ export const IconAlert = (p: IconProps) => (
 export const IconSend = (p: IconProps) => (
   <Base {...p}><path d="M4.5 12 3.5 4.5 20.5 12 3.5 19.5Z" /><path d="M4.5 12h7" /></Base>
 );
+export const IconLogout = (p: IconProps) => (
+  <Base {...p}><path d="M14 4.5h3.5a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H14" /><path d="M10 8.5 6.5 12l3.5 3.5M6.5 12H15" /></Base>
+);
 export const IconExternal = (p: IconProps) => (
   <Base {...p}><path d="M13.5 4.5h6v6M19.5 4.5 11 13" /><path d="M17 14v3.5a2 2 0 0 1-2 2H6.5a2 2 0 0 1-2-2V9a2 2 0 0 1 2-2H10" /></Base>
 );
 export const IconCalendarEmpty = (p: IconProps) => (
   <Base {...p}><rect x="3.5" y="5" width="17" height="15.5" rx="3" /><path d="M8 3v4M16 3v4M3.5 10h17" /><path d="M9.5 14.5h5" /></Base>
+);
+
+export const IconArrowLeft = (p: IconProps) => (
+  <Base {...p}><path d="M19 12H5M12 19l-7-7 7-7" /></Base>
 );
 
 export function IconMail(p: IconProps) {
@@ -95,3 +125,16 @@ export function IconMail(p: IconProps) {
     </Base>
   );
 }
+
+export const IconCrown = (p: IconProps) => (
+  <Base {...p}><path d="M4 8.5 8 12l4-6.5L16 12l4-3.5-1.5 9.5h-13Z" /><path d="M6 20.5h12" /></Base>
+);
+export const IconDownload = (p: IconProps) => (
+  <Base {...p}><path d="M12 4v11M7.5 11 12 15.5 16.5 11M4.5 19.5h15" /></Base>
+);
+export const IconUpload = (p: IconProps) => (
+  <Base {...p}><path d="M12 15.5V4.5M7.5 9 12 4.5 16.5 9M4.5 19.5h15" /></Base>
+);
+export const IconTrend = (p: IconProps) => (
+  <Base {...p}><path d="m4 16.5 5-5 3.5 3.5L20 7.5" /><path d="M15 7.5h5v5" /></Base>
+);

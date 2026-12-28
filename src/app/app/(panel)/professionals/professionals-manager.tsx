@@ -1,94 +1,29 @@
 "use client";
 
-import { IconPencil, IconX } from "@/components/icons";
-import { HeroButton, IconPlus, PageHero } from "@/components/page-hero";
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import type { Weekday } from "@/types/database";
-import type { Lang } from "@/lib/i18n";
 import { weekdayNames, WEEKDAYS } from "@/lib/labels";
 import { mediaUrl, uploadMedia } from "@/lib/storage";
+import { IconTrash, IconUsers } from "@/components/icons";
+import { ErrorNote, FilterTabs, FormActions, Modal, RowMenu, SearchField, TabPanels } from "@/components/panel/client";
+import { Avatar, Badge, BTN_PRIMARY, EmptyState, Panel } from "@/components/panel/ui";
+import { HeroButton, IconPlus, PageHero } from "@/components/page-hero";
+import { CommissionForm } from "../admin/commission-form";
 import { addShift, deleteShift, saveProfessional } from "./actions";
-
-const COPY: Record<
-  Lang,
-  {
-    heading: string;
-    subtitle: string;
-    add: string;
-    namePh: (label: string) => string;
-    save: string;
-    cancel: string;
-    empty: (label: string) => string;
-    changePhoto: string;
-    uploadError: string;
-    rename: string;
-    inactive: string;
-    deactivate: string;
-    reactivate: string;
-    shifts: string;
-    noShifts: string;
-    removeShift: string;
-    day: string;
-    start: string;
-    end: string;
-    addShift: string;
-  }
-> = {
-  it: {
-    heading: "Team",
-    subtitle: "Gestisci i membri del tuo team, ruoli e turni.",
-    add: "Aggiungi",
-    namePh: (label) => `Nome del ${label.toLowerCase()}`,
-    save: "Salva",
-    cancel: "Annulla",
-    empty: (label) =>
-      `Aggiungi almeno un ${label.toLowerCase()} e definisci i turni di lavoro per aprire l'agenda.`,
-    changePhoto: "Cambia foto",
-    uploadError: "Caricamento della foto non riuscito.",
-    rename: "Rinomina",
-    inactive: "non attivo",
-    deactivate: "Disattiva",
-    reactivate: "Riattiva",
-    shifts: "Turni",
-    noShifts: "Nessun turno — non compare in agenda. Aggiungi i giorni di lavoro.",
-    removeShift: "Rimuovi turno",
-    day: "Giorno",
-    start: "Inizio",
-    end: "Fine",
-    addShift: "Aggiungi turno",
-  },
-  en: {
-    heading: "Team",
-    subtitle: "Manage your team members, roles and shifts.",
-    add: "Add",
-    namePh: (label) => `${label}'s name`,
-    save: "Save",
-    cancel: "Cancel",
-    empty: (label) =>
-      `Add at least one ${label.toLowerCase()} and set their working shifts to open the agenda.`,
-    changePhoto: "Change photo",
-    uploadError: "Couldn't upload the photo.",
-    rename: "Rename",
-    inactive: "inactive",
-    deactivate: "Deactivate",
-    reactivate: "Reactivate",
-    shifts: "Shifts",
-    noShifts: "No shifts — not shown in the agenda. Add working days.",
-    removeShift: "Remove shift",
-    day: "Day",
-    start: "Start",
-    end: "End",
-    addShift: "Add shift",
-  },
-};
+import { useT } from "@/lib/i18n/use-lang";
+import { perLang, type Tr } from "@/lib/i18n";
 
 interface ProfessionalRow {
   id: string;
   display_name: string;
   active: boolean;
   image_path: string | null;
+  hasLogin: boolean;
+  commissionPercent: number | null;
 }
+
+type EditTab = "dados" | "turnos" | "comissao";
 
 interface ShiftRow {
   id: string;
@@ -98,28 +33,35 @@ interface ShiftRow {
   ends_at: string;
 }
 
-/** "HH:MM:SS" di Postgres → "HH:MM" */
+/** "HH:MM:SS" do Postgres → "HH:MM" */
 const hhmm = (t: string) => t.slice(0, 5);
 
 export function ProfessionalsManager({
   businessId,
-  lang,
   label,
   professionals,
   shifts,
 }: {
   businessId: string;
-  lang: Lang;
   label: string;
   professionals: ProfessionalRow[];
   shifts: ShiftRow[];
 }) {
-  const t = COPY[lang];
+  const tr = useT();
   const router = useRouter();
   const [adding, setAdding] = useState(false);
   const [newName, setNewName] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const [editing, setEditing] = useState<string | null>(null);
+  const [tab, setTab] = useState<EditTab>("dados");
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<"todos" | "ativos" | "inativos">("todos");
+
+  function open(id: string, next: EditTab) {
+    setTab(next);
+    setEditing(id);
+  }
 
   function addProfessional(e: React.FormEvent) {
     e.preventDefault();
@@ -139,332 +81,326 @@ export function ProfessionalsManager({
     });
   }
 
+  const current = professionals.find((p) => p.id === editing) ?? null;
+  const activeCount = professionals.filter((p) => p.active).length;
+  const q = query.trim().toLowerCase();
+  const visible = professionals.filter(
+    (p) =>
+      (filter === "todos" || p.active === (filter === "ativos")) &&
+      (!q || p.display_name.toLowerCase().includes(q))
+  );
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHero
-        title={t.heading}
-        subtitle={t.subtitle}
-        className="mb-5"
+        title="Team"
+        subtitle={tr("Chi lavora, turni e provvigioni", "Who works, shifts and commissions")}
         action={
           <HeroButton onClick={() => setAdding(true)}>
             <IconPlus />
-            {t.add}
+            {tr("Nuovo professionista", "New professional")}
           </HeroButton>
         }
       />
 
       {adding && (
-        <form
-          onSubmit={addProfessional}
-          className="mb-4 flex gap-2 rounded-[18px] bg-card p-4"
-        >
-          <input
-            required
-            maxLength={60}
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            className="flex-1 rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            placeholder={t.namePh(label)}
-          />
-          <button
-            type="submit"
-            disabled={pending}
-            className="rounded-full bg-tint px-4 py-2 text-sm font-medium text-white disabled:opacity-60 ui-press hover:bg-emerald-700"
-          >
-            {t.save}
-          </button>
-          <button
-            type="button"
-            onClick={() => setAdding(false)}
-            className="rounded-lg border border-zinc-200 px-3 py-2 text-sm hover:border-zinc-300"
-          >
-            {t.cancel}
-          </button>
-        </form>
-      )}
-
-      {error && (
-        <p className="mb-3 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
-
-      {professionals.length === 0 && !adding ? (
-        <p className="rounded-[18px] bg-card p-8 text-center text-sm text-zinc-500">
-          {t.empty(label)}
-        </p>
-      ) : (
-        <ul className="space-y-3">
-          {professionals.map((p) => (
-            <li key={p.id}>
-              <ProfessionalCard
-                businessId={businessId}
-                lang={lang}
-                t={t}
-                professional={p}
-                shifts={shifts.filter((s) => s.professional_id === p.id)}
+        <Modal title={tr("Nuovo professionista", "New professional")} subtitle={tr("Parte già con i turni dei tuoi orari di apertura.", "They start with shifts matching your opening hours.")} onClose={() => setAdding(false)}>
+          <form onSubmit={addProfessional} className="space-y-4">
+            <label className="block">
+              <span className="mb-1 block text-sm font-medium">{tr("Nome:", "Name:")} {label.toLowerCase()}</span>
+              <input
+                autoFocus
+                required
+                minLength={2}
+                maxLength={60}
+                value={newName}
+                onChange={(e) => setNewName(e.target.value)}
+                className="w-full"
+                placeholder={tr("Es.: Marco Rossi", "E.g. Marco Rossi")}
               />
-            </li>
-          ))}
-        </ul>
+            </label>
+            <ErrorNote>{error}</ErrorNote>
+            <FormActions pending={pending} onCancel={() => setAdding(false)} />
+          </form>
+        </Modal>
+      )}
+
+      {current && editing && (
+        <ProfessionalModal
+          key={editing}
+          businessId={businessId}
+          professional={current}
+          shifts={shifts.filter((s) => s.professional_id === editing)}
+          initialTab={tab}
+          onClose={() => setEditing(null)}
+        />
+      )}
+
+      {professionals.length === 0 ? (
+        <Panel>
+          <EmptyState icon={IconUsers}>
+            {tr("Aggiungi almeno un", "Add at least one")} {label.toLowerCase()} {tr("e imposta i turni di lavoro per aprire l'agenda.", "and set the work shifts to open the calendar.")}
+          </EmptyState>
+        </Panel>
+      ) : (
+        <>
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <SearchField value={query} onChange={setQuery} placeholder={tr("Cerca nel team…", "Search the team…")} />
+            <FilterTabs
+              label={tr("Filtra il team", "Filter the team")}
+              value={filter}
+              onChange={setFilter}
+              items={[
+                { key: "todos", label: tr("Tutti", "All"), count: professionals.length },
+                { key: "ativos", label: tr("Attivi", "Active"), count: activeCount },
+                { key: "inativos", label: tr("Inattivi", "Inactive"), count: professionals.length - activeCount },
+              ]}
+            />
+          </div>
+          <Panel flush>
+            {visible.length === 0 ? (
+              <EmptyState icon={IconUsers}>{tr("Nessuno trovato.", "Nobody found.")}</EmptyState>
+            ) : (
+              <table className="crm-table">
+                <thead>
+                  <tr>
+                    <th>{tr("Professionista", "Professional")}</th>
+                    <th className="hidden md:table-cell">{tr("Accesso all'app", "App access")}</th>
+                    <th className="hidden sm:table-cell">{tr("Giorni di lavoro", "Work days")}</th>
+                    <th className="hidden sm:table-cell">{tr("Provvigione", "Commission")}</th>
+                    <th>{tr("Stato", "Status")}</th>
+                    <th><span className="sr-only">{tr("Azioni", "Actions")}</span></th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {visible.map((p) => {
+                    const days = workDays(shifts, p.id, tr);
+                    return (
+                      <tr key={p.id}>
+                        <td>
+                          <button type="button" onClick={() => open(p.id, "dados")} className="flex min-w-0 items-center gap-3 text-left">
+                            <Avatar name={p.display_name} src={mediaUrl(p.image_path)} size={44} />
+                            <span className="min-w-0">
+                              <span className="block font-semibold [overflow-wrap:anywhere]">{p.display_name}</span>
+                              <span className="block text-[13px] text-[var(--label-2)] sm:hidden">
+                                {days || tr("Nessun turno", "No shifts")}
+                                {p.commissionPercent != null && ` · ${p.commissionPercent}%`}
+                              </span>
+                            </span>
+                          </button>
+                        </td>
+                        <td className="hidden text-[var(--label-2)] md:table-cell">{p.hasLogin ? tr("Con login", "Has login") : tr("Senza login", "No login")}</td>
+                        <td className="hidden sm:table-cell">{days || <span className="font-semibold text-[var(--warn)]">{tr("Nessun turno", "No shifts")}</span>}</td>
+                        <td className="hidden font-semibold tabular-nums sm:table-cell">{p.commissionPercent != null ? `${p.commissionPercent}%` : "—"}</td>
+                        <td>{p.active ? <Badge tone="ok">{tr("Attivo", "Active")}</Badge> : <Badge>{tr("Non attivo", "Inactive")}</Badge>}</td>
+                        <td className="w-14">
+                          <RowMenu
+                            label={tr(`Azioni per ${p.display_name}`, `Actions for ${p.display_name}`)}
+                            actions={[
+                              { label: tr("Modifica nome e foto", "Edit name and photo"), onSelect: () => open(p.id, "dados") },
+                              { label: tr("Turni di lavoro", "Work shifts"), onSelect: () => open(p.id, "turnos") },
+                              { label: tr("Provvigione", "Commission"), onSelect: () => open(p.id, "comissao") },
+                              { label: tr("Vedi agenda", "View calendar"), href: `/app?pro=${p.id}` },
+                              { label: tr("Accesso all'app", "App access"), href: "/app/admin" },
+                            ]}
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            )}
+          </Panel>
+        </>
       )}
     </div>
   );
 }
 
-function ProfessionalCard({
+const DAY = perLang((tr: Tr) => ([tr("dom", "Sun"), tr("lun", "Mon"), tr("mar", "Tue"), tr("mer", "Wed"), tr("gio", "Thu"), tr("ven", "Fri"), tr("sab", "Sat")]));
+
+/** "seg a sáb" ou "seg, qua, sex". */
+function workDays(shifts: ShiftRow[], id: string, tr: Tr): string {
+  const set = new Set(shifts.filter((s) => s.professional_id === id).map((s) => s.weekday));
+  const days = [1, 2, 3, 4, 5, 6, 0].filter((d) => set.has(d));
+  if (days.length === 7) return tr("tutti i giorni", "every day");
+  const order = [1, 2, 3, 4, 5, 6, 0];
+  const run = days.length > 2 && days.every((d, i) => i === 0 || order.indexOf(d) === order.indexOf(days[i - 1]) + 1);
+  return run ? `${DAY(tr)[days[0]]} – ${DAY(tr)[days[days.length - 1]]}` : days.map((d) => DAY(tr)[d]).join(", ");
+}
+
+function ProfessionalModal({
   businessId,
-  lang,
-  t,
   professional,
   shifts,
+  initialTab,
+  onClose,
 }: {
   businessId: string;
-  lang: Lang;
-  t: (typeof COPY)[Lang];
   professional: ProfessionalRow;
   shifts: ShiftRow[];
+  initialTab: EditTab;
+  onClose: () => void;
 }) {
-  const WEEKDAY_NAMES = weekdayNames(lang);
+  const tr = useT();
   const router = useRouter();
-  const [expanded, setExpanded] = useState(false);
-  const [renaming, setRenaming] = useState(false);
-  const [nameDraft, setNameDraft] = useState(professional.display_name);
+  const [tab, setTab] = useState<string>(initialTab);
+  const [name, setName] = useState(professional.display_name);
   const [weekday, setWeekday] = useState<Weekday>(1);
   const [startsAt, setStartsAt] = useState("09:00");
   const [endsAt, setEndsAt] = useState("18:00");
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
-  function run(action: () => Promise<{ error?: string }>) {
+  function run(action: () => Promise<{ error?: string }>, onOk?: () => void) {
     setError(null);
     startTransition(async () => {
       const result = await action();
-      if (result.error) setError(result.error);
-      else router.refresh();
+      if (result.error) return setError(result.error);
+      router.refresh();
+      onOk?.();
+    });
+  }
+
+  function changePhoto(file: File | undefined) {
+    if (!file) return;
+    run(async () => {
+      try {
+        const path = await uploadMedia(businessId, "team", file);
+        return await saveProfessional({
+          id: professional.id,
+          display_name: professional.display_name,
+          active: professional.active,
+          image_path: path,
+        });
+      } catch {
+        return { error: tr("Non riesco a caricare la foto.", "Couldn't upload the photo.") };
+      }
     });
   }
 
   return (
-    <div
-      className={`rounded-[20px] bg-card p-4 sm:p-5 ${professional.active ? "" : "opacity-60"}`}
-    >
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-3">
-          <label className="group relative cursor-pointer" title={t.changePhoto}>
-            {professional.image_path ? (
-              // eslint-disable-next-line @next/next/no-img-element
-              <img
-                src={mediaUrl(professional.image_path)!}
-                alt={professional.display_name}
-                className="size-10 rounded-full object-cover"
-              />
-            ) : (
-              <span className="flex size-10 items-center justify-center rounded-full bg-zinc-100 font-semibold text-zinc-400">
-                {professional.display_name.charAt(0).toUpperCase()}
-              </span>
-            )}
-            <span className="absolute -bottom-0.5 -right-0.5 flex size-4 items-center justify-center rounded-full bg-tint text-white ui-press hover:bg-emerald-700">
-              <IconPencil size={10} strokeWidth={2.25} />
-            </span>
-            <input
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                if (!file) return;
-                run(async () => {
-                  try {
-                    const path = await uploadMedia(businessId, "team", file);
-                    return saveProfessional({
-                      id: professional.id,
-                      display_name: professional.display_name,
-                      active: professional.active,
-                      image_path: path,
-                    });
-                  } catch {
-                    return { error: t.uploadError };
-                  }
-                });
-              }}
-            />
-          </label>
-          {renaming ? (
-            <form
-              className="flex items-center gap-1.5"
-              onSubmit={(e) => {
-                e.preventDefault();
-                run(() =>
-                  saveProfessional({
-                    id: professional.id,
-                    display_name: nameDraft.trim(),
-                    active: professional.active,
-                  })
-                );
-                setRenaming(false);
-              }}
-            >
-              <input
-                autoFocus
-                required
-                minLength={2}
-                maxLength={60}
-                value={nameDraft}
-                onChange={(e) => setNameDraft(e.target.value)}
-                className="w-36 rounded-lg border border-zinc-200 px-2 py-1 text-sm outline-none focus:border-zinc-900 hover:border-zinc-300"
-              />
-              <button
-                type="submit"
-                disabled={pending}
-                className="rounded-full bg-tint px-2 py-1 text-sm text-white ui-press hover:bg-emerald-700"
-              >
-                OK
-              </button>
-            </form>
-          ) : (
-            <p className="font-medium">
-              {professional.display_name}
-              <button
-                type="button"
-                onClick={() => {
-                  setNameDraft(professional.display_name);
-                  setRenaming(true);
+    <Modal title={professional.display_name} onClose={onClose}>
+      <TabPanels
+        label={tr("Modifica professionista", "Edit professional")}
+        value={tab}
+        onChange={(key) => {
+          setError(null);
+          setTab(key);
+        }}
+        tabs={[
+          {
+            key: "dados",
+            label: tr("Dati", "Details"),
+            content: (
+              <form
+                className="space-y-4"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  run(
+                    () => saveProfessional({ id: professional.id, display_name: name.trim(), active: professional.active }),
+                    onClose
+                  );
                 }}
-                aria-label={t.rename}
-                className="ml-1 inline-grid size-11 place-items-center rounded-full align-middle text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700"
               >
-                <IconPencil size={16} />
-              </button>
-              {!professional.active && (
-                <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">
-                  {t.inactive}
-                </span>
-              )}
-            </p>
-          )}
-        </div>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            disabled={pending}
-            onClick={() =>
-              run(() =>
-                saveProfessional({
-                  id: professional.id,
-                  display_name: professional.display_name,
-                  active: !professional.active,
-                })
-              )
-            }
-            className="ui-press min-h-9 rounded-full bg-[var(--fill)] px-4 text-sm font-medium text-[var(--ink-soft)] disabled:opacity-60 hover:bg-[var(--tint-soft)]"
-          >
-            {professional.active ? t.deactivate : t.reactivate}
-          </button>
-          <button
-            type="button"
-            onClick={() => setExpanded((v) => !v)}
-            className="ui-press min-h-9 rounded-full bg-[var(--tint-soft)] px-4 text-sm font-semibold text-[var(--tint)] hover:bg-[color-mix(in_oklab,var(--accent)_18%,white)]"
-          >
-            {t.shifts} ({shifts.length})
-          </button>
-        </div>
-      </div>
-
-      {expanded && (
-        <div className="mt-3 border-t border-zinc-100 pt-3">
-          {shifts.length === 0 && (
-            <p className="mb-2 text-sm text-zinc-500">
-              {t.noShifts}
-            </p>
-          )}
-          <ul className="mb-3 space-y-1">
-            {shifts.map((s) => (
-              <li
-                key={s.id}
-                className="flex items-center justify-between text-sm"
-              >
-                <span>
-                  {WEEKDAY_NAMES[s.weekday as Weekday]} · {hhmm(s.starts_at)}–
-                  {hhmm(s.ends_at)}
-                </span>
-                <button
-                  type="button"
-                  disabled={pending}
-                  onClick={() => run(() => deleteShift(s.id))}
-                  className="grid size-11 place-items-center rounded-full text-zinc-400 hover:bg-red-50 hover:text-red-600"
-                  aria-label={t.removeShift}
+                <div className="flex items-center gap-4">
+                  <Avatar name={professional.display_name} src={mediaUrl(professional.image_path)} size={64} />
+                  <label className="min-w-0 flex-1">
+                    <span className="mb-1 block text-sm font-medium">{tr("Foto", "Photo")}</span>
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={pending} onChange={(e) => changePhoto(e.target.files?.[0])} className="block w-full" />
+                  </label>
+                </div>
+                <label className="block">
+                  <span className="mb-1 block text-sm font-medium">{tr("Nome", "Name")}</span>
+                  <input required minLength={2} maxLength={60} value={name} onChange={(e) => setName(e.target.value)} className="w-full" />
+                </label>
+                <label className="flex items-center justify-between gap-3 rounded-[14px] bg-[var(--fill-2)] p-3.5">
+                  <span>
+                    <span className="block text-sm font-semibold">{tr("Al lavoro", "Working")}</span>
+                    <span className="block text-[13px] text-[var(--label-2)]">{tr("Se lo spegni, sparisce dalla pagina di prenotazione.", "When off, they disappear from the booking page.")}</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    role="switch"
+                    disabled={pending}
+                    checked={professional.active}
+                    onChange={() =>
+                      run(() => saveProfessional({ id: professional.id, display_name: professional.display_name, active: !professional.active }))
+                    }
+                  />
+                </label>
+                <FormActions pending={pending} onCancel={onClose} />
+              </form>
+            ),
+          },
+          {
+            key: "turnos",
+            label: tr("Turni", "Shifts"),
+            count: shifts.length,
+            content: (
+              <div className="space-y-4">
+                {shifts.length === 0 ? (
+                  <p className="rounded-[12px] bg-[var(--warn-bg)] px-3.5 py-2.5 text-sm text-[var(--warn)]">
+                    {tr("Senza turni non compare in agenda. Aggiungi i giorni di lavoro.", "Without shifts they don't show in the calendar. Add the work days.")}
+                  </p>
+                ) : (
+                  <ul className="divide-y divide-[var(--separator)] rounded-[14px] border border-[var(--border)]">
+                    {shifts.map((s) => (
+                      <li key={s.id} className="flex items-center justify-between gap-3 py-1 pr-1.5 pl-4 text-sm">
+                        <span className="font-medium">{weekdayNames(tr)[s.weekday as Weekday]}</span>
+                        <span className="ml-auto tabular-nums">{hhmm(s.starts_at)} {tr("alle", "to")} {hhmm(s.ends_at)}</span>
+                        <button
+                          type="button"
+                          disabled={pending}
+                          onClick={() => run(() => deleteShift(s.id))}
+                          className="grid size-11 shrink-0 place-items-center rounded-full text-[var(--label-2)] hover:bg-[var(--bad-bg)] hover:text-[var(--bad)]"
+                          aria-label={tr(`Togli il turno di ${weekdayNames(tr)[s.weekday as Weekday]}`, `Remove ${weekdayNames(tr)[s.weekday as Weekday]} shift`)}
+                        >
+                          <IconTrash size={18} />
+                        </button>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                <form
+                  className="grid grid-cols-2 items-end gap-3 rounded-[14px] bg-[var(--fill-2)] p-3.5 sm:grid-cols-4"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    run(() => addShift({ professional_id: professional.id, weekday, starts_at: startsAt, ends_at: endsAt }));
+                  }}
                 >
-                  <IconX size={16} />
-                </button>
-              </li>
-            ))}
-          </ul>
-
-          <form
-            className="flex flex-wrap items-end gap-2"
-            onSubmit={(e) => {
-              e.preventDefault();
-              run(() =>
-                addShift({
-                  professional_id: professional.id,
-                  weekday,
-                  starts_at: startsAt,
-                  ends_at: endsAt,
-                })
-              );
-            }}
-          >
-            <label className="block">
-              <span className="mb-1 block text-xs text-zinc-500">{t.day}</span>
-              <select
-                value={weekday}
-                onChange={(e) => setWeekday(Number(e.target.value) as Weekday)}
-                className="rounded-lg border border-zinc-200 bg-card px-2 py-1.5 text-sm hover:border-zinc-300"
-              >
-                {WEEKDAYS.map((d) => (
-                  <option key={d} value={d}>
-                    {WEEKDAY_NAMES[d]}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-zinc-500">{t.start}</span>
-              <input
-                type="time"
-                required
-                value={startsAt}
-                onChange={(e) => setStartsAt(e.target.value)}
-                className="rounded-lg border border-zinc-200 px-2 py-1.5 text-sm hover:border-zinc-300"
-              />
-            </label>
-            <label className="block">
-              <span className="mb-1 block text-xs text-zinc-500">{t.end}</span>
-              <input
-                type="time"
-                required
-                value={endsAt}
-                onChange={(e) => setEndsAt(e.target.value)}
-                className="rounded-lg border border-zinc-200 px-2 py-1.5 text-sm hover:border-zinc-300"
-              />
-            </label>
-            <button
-              type="submit"
-              disabled={pending}
-              className="rounded-full bg-tint px-3 py-1.5 text-sm font-medium text-white disabled:opacity-60 ui-press hover:bg-emerald-700"
-            >
-              {t.addShift}
-            </button>
-          </form>
-
-          {error && (
-            <p className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-              {error}
-            </p>
-          )}
-        </div>
-      )}
-    </div>
+                  <label className="col-span-2 block sm:col-span-1">
+                    <span className="mb-1 block text-[13px] font-medium">{tr("Giorno", "Day")}</span>
+                    <select value={weekday} onChange={(e) => setWeekday(Number(e.target.value) as Weekday)} className="w-full px-3">
+                      {WEEKDAYS.map((d) => (
+                        <option key={d} value={d}>{weekdayNames(tr)[d]}</option>
+                      ))}
+                    </select>
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[13px] font-medium">{tr("Inizio", "Start")}</span>
+                    <input type="time" required value={startsAt} onChange={(e) => setStartsAt(e.target.value)} className="w-full px-3" />
+                  </label>
+                  <label className="block">
+                    <span className="mb-1 block text-[13px] font-medium">{tr("Fine", "End")}</span>
+                    <input type="time" required value={endsAt} onChange={(e) => setEndsAt(e.target.value)} className="w-full px-3" />
+                  </label>
+                  <button type="submit" disabled={pending} className={`${BTN_PRIMARY} col-span-2 sm:col-span-1`}>{tr("Aggiungi", "Add")}</button>
+                </form>
+              </div>
+            ),
+          },
+          {
+            key: "comissao",
+            label: tr("Provvigione", "Commission"),
+            content: (
+              <CommissionForm professionalId={professional.id} name={professional.display_name} percent={professional.commissionPercent} onDone={onClose} />
+            ),
+          },
+        ]}
+      />
+      <div className="mt-3"><ErrorNote>{error}</ErrorNote></div>
+    </Modal>
   );
 }

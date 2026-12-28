@@ -1,409 +1,252 @@
 "use client";
 
 /**
- * Gestione di piani e promozioni — tutto editabile, per qualsiasi nicho.
- * I modelli ("abbonamento mensile", "promo infrasettimanale", "porta un
- * amico", "pacchetto") precompilano soltanto il form: ogni campo resta
- * modificabile prima del salvataggio.
+ * Planos e promoções 100% editáveis. Modelos prontos (mensalidade, dia com
+ * desconto, indicação premiada) apenas preenchem o formulário — o dono edita
+ * tudo, em qualquer nicho.
  */
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { HeroButton, IconPlus, PageHero } from "@/components/page-hero";
-import { IconTicket } from "@/components/icons";
 import type { Plan } from "@/types/database";
-import type { Lang } from "@/lib/i18n";
 import { formatEUR, parseEURToMinor } from "@/lib/money";
+import { IconCheck, IconPencil, IconSparkle } from "@/components/icons";
+import { ErrorNote, FormActions, Modal } from "@/components/panel/client";
+import { Badge, BTN_GHOST, Panel } from "@/components/panel/ui";
+import { HeroButton, IconPlus, PageHero } from "@/components/page-hero";
 import { deletePlan, savePlan } from "./actions";
-
-interface PlanTemplate {
-  label: string;
-  title: string;
-  description: string;
-  price: string; // input EUR già formattato; "" = senza prezzo fisso
-  priceSuffix: string;
-  badge: string;
-}
-
-const COPY: Record<
-  Lang,
-  {
-    heading: string;
-    intro: string;
-    newPlan: string;
-    empty: string;
-    templatesTitle: string;
-    templates: PlanTemplate[];
-    inactive: string;
-    edit: string;
-    editPlan: string;
-    priceError: string;
-    title: string;
-    titlePh: string;
-    description: string;
-    descriptionPh: string;
-    price: string;
-    priceOpt: string;
-    pricePh: string;
-    priceSuffix: string;
-    priceSuffixPh: string;
-    badge: string;
-    badgePh: string;
-    sortOrder: string;
-    visible: string;
-    saving: string;
-    save: string;
-    cancel: string;
-    delete: string;
-    confirmDelete: string;
-  }
-> = {
-  it: {
-    heading: "Piani e promozioni",
-    intro:
-      "Crea abbonamenti, sconti e promozioni su misura: compaiono nella tua pagina pubblica e i clienti li richiedono su WhatsApp. Tutto è editabile — parti da un modello o da zero.",
-    newPlan: "Nuovo piano",
-    empty:
-      "Nessun piano ancora. Parti da un modello qui sopra o crea il tuo da zero.",
-    templatesTitle: "Modelli rapidi (tutti personalizzabili)",
-    templates: [
-      {
-        label: "Abbonamento mensile",
-        title: "Abbonamento mensile",
-        description:
-          "Un appuntamento a settimana per tutto il mese, a prezzo fisso. Prenota quando vuoi.",
-        price: "80,00",
-        priceSuffix: "/mese",
-        badge: "Più scelto",
-      },
-      {
-        label: "Promo infrasettimanale",
-        title: "Promo domenica–mercoledì",
-        description:
-          "Vieni nei giorni più tranquilli (domenica–mercoledì) e paghi meno dello stesso servizio nel weekend.",
-        price: "",
-        priceSuffix: "",
-        badge: "Promo",
-      },
-      {
-        label: "Porta un amico",
-        title: "Porta 3 amici",
-        description:
-          "Fai prenotare 3 amici con il tuo nome e il tuo prossimo servizio è in omaggio.",
-        price: "",
-        priceSuffix: "",
-        badge: "Fedeltà",
-      },
-      {
-        label: "Pacchetto",
-        title: "Pacchetto 10 sedute",
-        description:
-          "Paghi 10 sessioni in anticipo e risparmi rispetto al prezzo singolo. Valido 6 mesi.",
-        price: "",
-        priceSuffix: "il pacchetto",
-        badge: "Convenienza",
-      },
-    ],
-    inactive: "non attivo",
-    edit: "Modifica",
-    editPlan: "Modifica piano",
-    priceError: "Prezzo non valido. Es.: 45,00 (o lascia vuoto)",
-    title: "Titolo",
-    titlePh: "Es.: Abbonamento mensile",
-    description: "Descrizione (opzionale)",
-    descriptionPh: "Spiega come funziona: condizioni, giorni validi, cosa include…",
-    price: "Prezzo (€)",
-    priceOpt: "(opzionale — lascia vuoto per promo senza importo)",
-    pricePh: "80,00",
-    priceSuffix: "Testo accanto al prezzo",
-    priceSuffixPh: 'Es.: "/mese", "a seduta"',
-    badge: "Etichetta (opzionale)",
-    badgePh: 'Es.: "Promo", "Più scelto"',
-    sortOrder: "Ordine di visualizzazione",
-    visible: "Visibile nella pagina pubblica",
-    saving: "Salvataggio…",
-    save: "Salva",
-    cancel: "Annulla",
-    delete: "Elimina",
-    confirmDelete: "Eliminare questo piano? L'azione non si può annullare.",
-  },
-  en: {
-    heading: "Plans & promotions",
-    intro:
-      "Create tailored subscriptions, discounts and promotions: they appear on your public page and clients request them on WhatsApp. Everything is editable — start from a template or from scratch.",
-    newPlan: "New plan",
-    empty: "No plans yet. Start from a template above or create your own.",
-    templatesTitle: "Quick templates (all customisable)",
-    templates: [
-      {
-        label: "Monthly subscription",
-        title: "Monthly subscription",
-        description:
-          "One appointment a week, all month, at a fixed price. Book whenever you like.",
-        price: "80,00",
-        priceSuffix: "/month",
-        badge: "Most popular",
-      },
-      {
-        label: "Midweek deal",
-        title: "Sunday–Wednesday deal",
-        description:
-          "Come on quieter days (Sunday–Wednesday) and pay less than the same service at the weekend.",
-        price: "",
-        priceSuffix: "",
-        badge: "Deal",
-      },
-      {
-        label: "Refer a friend",
-        title: "Bring 3 friends",
-        description:
-          "Get 3 friends to book mentioning your name and your next service is on the house.",
-        price: "",
-        priceSuffix: "",
-        badge: "Loyalty",
-      },
-      {
-        label: "Bundle",
-        title: "10-session bundle",
-        description:
-          "Pay for 10 sessions upfront and save versus the single price. Valid 6 months.",
-        price: "",
-        priceSuffix: "per bundle",
-        badge: "Best value",
-      },
-    ],
-    inactive: "inactive",
-    edit: "Edit",
-    editPlan: "Edit plan",
-    priceError: "Invalid price. E.g.: 45,00 (or leave empty)",
-    title: "Title",
-    titlePh: "E.g.: Monthly subscription",
-    description: "Description (optional)",
-    descriptionPh: "Explain how it works: conditions, valid days, what's included…",
-    price: "Price (€)",
-    priceOpt: "(optional — leave empty for promos without an amount)",
-    pricePh: "80,00",
-    priceSuffix: "Text next to the price",
-    priceSuffixPh: 'E.g.: "/month", "per session"',
-    badge: "Label (optional)",
-    badgePh: 'E.g.: "Deal", "Most popular"',
-    sortOrder: "Display order",
-    visible: "Visible on the public page",
-    saving: "Saving…",
-    save: "Save",
-    cancel: "Cancel",
-    delete: "Delete",
-    confirmDelete: "Delete this plan? This cannot be undone.",
-  },
-};
+import { useT } from "@/lib/i18n/use-lang";
+import { perLang, type Tr } from "@/lib/i18n";
 
 type PlanRow = Pick<
   Plan,
   | "id"
-  | "title"
+  | "name"
   | "description"
   | "price_minor"
   | "price_suffix"
   | "badge"
+  | "features"
   | "active"
   | "sort_order"
 >;
 
-export function PlansManager({
-  plans,
-  lang,
-}: {
-  plans: PlanRow[];
-  lang: Lang;
-}) {
-  const t = COPY[lang];
+interface PlanDraft {
+  name: string;
+  description: string;
+  price: string; // "120,00" ou vazio = sem preço fixo
+  price_suffix: string;
+  badge: string;
+  featuresText: string; // uma por linha
+}
+
+/** Modelos de inspiração — tudo vira texto editável no formulário. */
+const TEMPLATES = perLang((tr: Tr): { label: string; draft: PlanDraft }[] => ([
+  {
+    label: tr("Abbonamento", "Membership"),
+    draft: {
+      name: tr("Piano mensile", "Monthly plan"),
+      description: tr("Vieni ogni settimana e paghi meno", "Come every week and pay less"),
+      price: "120,00",
+      price_suffix: tr("/mese", "/month"),
+      badge: tr("Più scelto", "Most popular"),
+      featuresText: tr("4 appuntamenti al mese\nPrenotazione prioritaria\nSconto sui prodotti", "4 appointments a month\nPriority booking\nDiscount on products"),
+    },
+  },
+  {
+    label: tr("Giorno scontato", "Discount day"),
+    draft: {
+      name: tr("Promo dal lunedì al mercoledì", "Monday to Wednesday offer"),
+      description: tr("Prezzo speciale nei giorni più tranquilli", "Special price on quieter days"),
+      price: "35,00",
+      price_suffix: "",
+      badge: tr("Promo", "Offer"),
+      featuresText: tr("Valida dal lunedì al mercoledì\nCon qualsiasi professionista", "Valid Monday to Wednesday\nWith any professional"),
+    },
+  },
+  {
+    label: tr("Premio passaparola", "Referral reward"),
+    draft: {
+      name: tr("Porta 3 amici", "Bring 3 friends"),
+      description: tr("Porta 3 nuovi amici e il prossimo appuntamento lo offriamo noi", "Bring 3 new friends and your next appointment is on us"),
+      price: "",
+      price_suffix: "",
+      badge: tr("Fedeltà", "Loyalty"),
+      featuresText: tr("Gli amici devono fare il primo appuntamento\nPremio alla visita successiva", "Friends must complete their first appointment\nReward on your next visit"),
+    },
+  },
+]));
+
+const EMPTY_DRAFT: PlanDraft = {
+  name: "",
+  description: "",
+  price: "",
+  price_suffix: "",
+  badge: "",
+  featuresText: "",
+};
+
+export function PlansManager({ plans }: { plans: PlanRow[] }) {
+  const tr = useT();
   const router = useRouter();
-  /** null = chiuso; "new" = creazione; altrimenti id del piano in modifica */
+  /** null = fechado; "new" = criando; senão id do plano em edição */
   const [editing, setEditing] = useState<string | null>(null);
-  const [template, setTemplate] = useState<PlanTemplate | null>(null);
+  const [draft, setDraft] = useState<PlanDraft>(EMPTY_DRAFT);
 
   const current = plans.find((p) => p.id === editing) ?? null;
 
+  function openNew(template?: PlanDraft) {
+    setDraft(template ?? EMPTY_DRAFT);
+    setEditing("new");
+  }
+
   return (
-    <div>
+    <div className="space-y-4">
       <PageHero
-        title={t.heading}
-        subtitle={t.intro}
-        className="mb-5"
+        title={tr("Piani e promozioni", "Plans and promotions")}
+        subtitle={tr("La vetrina delle offerte sulla tua pagina, con richiesta su WhatsApp", "The offers window on your page, with requests on WhatsApp")}
         action={
-          <HeroButton
-            onClick={() => {
-              setTemplate(null);
-              setEditing("new");
-            }}
-          >
+          <HeroButton onClick={() => openNew()}>
             <IconPlus />
-            {t.newPlan}
+            {tr("Nuovo piano", "New plan")}
           </HeroButton>
         }
       />
 
-      {!editing && (
-        <div className="mb-4">
-          <p className="mb-2.5 text-sm font-semibold text-[var(--label)]">
-            {t.templatesTitle}
-          </p>
-          <div className="flex flex-wrap gap-2">
-            {t.templates.map((tpl, i) => (
-              <button
-                key={tpl.label}
-                type="button"
-                onClick={() => {
-                  setTemplate(tpl);
-                  setEditing("new");
-                }}
-                className={`min-h-9 rounded-full px-4 text-[13px] font-semibold ui-press ${
-                  i === 0
-                    ? "bg-[var(--accent)] text-[var(--on-tint)]"
-                    : "bg-[var(--fill)] text-[var(--ink-soft)] hover:bg-[var(--tint-soft)]"
-                }`}
-              >
-                {tpl.label}
-              </button>
-            ))}
-          </div>
-        </div>
-      )}
-
       {editing && (
-        <PlanForm
-          key={editing + (template?.label ?? "")}
-          t={t}
-          plan={current}
-          template={template}
-          nextSortOrder={plans.length}
-          onDone={() => {
-            setEditing(null);
-            setTemplate(null);
-            router.refresh();
-          }}
-          onCancel={() => {
-            setEditing(null);
-            setTemplate(null);
-          }}
-        />
+        <Modal title={current ? tr("Modifica piano", "Edit plan") : tr("Nuovo piano", "New plan")} onClose={() => setEditing(null)}>
+          <PlanForm
+            key={editing}
+            plan={current}
+            initialDraft={
+              current
+                ? {
+                    name: current.name,
+                    description: current.description ?? "",
+                    price:
+                      current.price_minor !== null
+                        ? (current.price_minor / 100).toFixed(2).replace(".", ",")
+                        : "",
+                    price_suffix: current.price_suffix ?? "",
+                    badge: current.badge ?? "",
+                    featuresText: current.features.join("\n"),
+                  }
+                : draft
+            }
+            initialActive={current?.active ?? true}
+            onDone={() => {
+              setEditing(null);
+              router.refresh();
+            }}
+            onCancel={() => setEditing(null)}
+          />
+        </Modal>
       )}
 
-      {plans.length === 0 && !editing ? (
-        <p className="rounded-[18px] bg-card p-8 text-center text-sm text-zinc-500">
-          {t.empty}
-        </p>
-      ) : (
-        <ul className="space-y-2">
+      {plans.length > 0 && (
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {plans.map((p) => (
-            <li
-              key={p.id}
-              className={`rounded-[20px] bg-card p-4 sm:p-5 ${p.active ? "" : "opacity-60"}`}
-            >
-              <div className="flex items-start gap-3.5">
-                <span className="grid size-11 shrink-0 place-items-center rounded-[13px] bg-[var(--tint-soft)] text-[var(--tint)]">
-                  <IconTicket size={20} />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <p className="text-base font-semibold text-zinc-900">
-                    {p.badge && (
-                      <span className="mr-2 rounded-full bg-tint px-2 py-0.5 text-xs font-semibold text-white ui-press hover:bg-emerald-700">
-                        {p.badge}
-                      </span>
-                    )}
-                    {p.title}
-                    {!p.active && (
-                      <span className="ml-2 rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-500">
-                        {t.inactive}
-                      </span>
-                    )}
-                  </p>
-                  {p.description && (
-                    <p className="mt-1 text-sm text-zinc-500">{p.description}</p>
-                  )}
-                  {p.price_minor !== null && (
-                    <p className="mt-1 text-sm font-semibold">
-                      {formatEUR(p.price_minor)}
-                      {p.price_suffix && (
-                        <span className="font-normal text-zinc-500">
-                          {" "}
-                          {p.price_suffix}
-                        </span>
-                      )}
-                    </p>
-                  )}
-                </div>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setTemplate(null);
-                    setEditing(p.id);
-                  }}
-                  className="ui-press shrink-0 rounded-full bg-[#16181a] px-4 py-2 text-sm font-semibold text-white hover:bg-[#26272b]"
-                >
-                  {t.edit}
+            <li key={p.id} data-still className="flex flex-col rounded-[20px] bg-card p-5">
+              <div className="flex items-start justify-between gap-2">
+                <h3 className="ios-headline min-w-0 [overflow-wrap:anywhere]">{p.name}</h3>
+                {p.active ? p.badge && <Badge tone="tint">{p.badge}</Badge> : <Badge>{tr("Non attivo", "Inactive")}</Badge>}
+              </div>
+              <p className="mt-2 text-[24px] leading-tight font-bold tracking-[-0.03em]">
+                {p.price_minor !== null ? formatEUR(p.price_minor) : <span className="text-[16px] font-semibold text-[var(--label-2)]">{tr("Prezzo libero", "No fixed price")}</span>}
+                {p.price_minor !== null && p.price_suffix && <span className="text-[14px] font-medium tracking-normal text-[var(--label-2)]"> {p.price_suffix}</span>}
+              </p>
+              {p.description && <p className="mt-1 text-sm text-[var(--label-2)]">{p.description}</p>}
+              {p.features.length > 0 && (
+                <ul className="mt-3 space-y-1.5 text-sm">
+                  {p.features.map((f) => (
+                    <li key={f} className="flex items-start gap-2">
+                      <IconCheck size={16} className="mt-0.5 shrink-0 text-[var(--tint)]" />
+                      <span className="min-w-0 [overflow-wrap:anywhere]">{f}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              <div className="mt-auto pt-4">
+                <button type="button" onClick={() => setEditing(p.id)} className={`${BTN_GHOST} w-full`}>
+                  <IconPencil size={16} />
+                  {tr("Modifica", "Edit")}
                 </button>
               </div>
             </li>
           ))}
         </ul>
       )}
+
+      <Panel
+        icon={IconSparkle}
+        title={plans.length === 0 ? tr("Crea il tuo primo piano", "Create your first plan") : tr("Parti da un modello pronto", "Start from a template")}
+        subtitle={tr("Compila tutto per te e puoi modificarlo prima di salvare.", "It fills everything in, and you can edit it before saving.")}
+      >
+        <div className="grid gap-2 sm:grid-cols-3">
+          {TEMPLATES(tr).map((t) => (
+            <button key={t.label} type="button" onClick={() => openNew(t.draft)} className="ui-press rounded-[14px] bg-[var(--tint-wash)] p-3.5 text-left hover:bg-[var(--tint-soft)]">
+              <span className="block text-sm font-semibold">{t.label}</span>
+              <span className="mt-0.5 block text-[13px] leading-snug text-[var(--label-2)]">{t.draft.description}</span>
+            </button>
+          ))}
+        </div>
+      </Panel>
     </div>
   );
 }
 
 function PlanForm({
-  t,
   plan,
-  template,
-  nextSortOrder,
+  initialDraft,
+  initialActive,
   onDone,
   onCancel,
 }: {
-  t: (typeof COPY)[Lang];
   plan: PlanRow | null;
-  template: PlanTemplate | null;
-  nextSortOrder: number;
+  initialDraft: PlanDraft;
+  initialActive: boolean;
   onDone: () => void;
   onCancel: () => void;
 }) {
-  const [title, setTitle] = useState(plan?.title ?? template?.title ?? "");
-  const [description, setDescription] = useState(
-    plan?.description ?? template?.description ?? ""
-  );
-  const [price, setPrice] = useState(
-    plan?.price_minor != null
-      ? (plan.price_minor / 100).toFixed(2).replace(".", ",")
-      : (template?.price ?? "")
-  );
-  const [priceSuffix, setPriceSuffix] = useState(
-    plan?.price_suffix ?? template?.priceSuffix ?? ""
-  );
-  const [badge, setBadge] = useState(plan?.badge ?? template?.badge ?? "");
-  const [sortOrder, setSortOrder] = useState(plan?.sort_order ?? nextSortOrder);
-  const [active, setActive] = useState(plan?.active ?? true);
+  const tr = useT();
+  const [draft, setDraft] = useState(initialDraft);
+  const [active, setActive] = useState(initialActive);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  function set<K extends keyof PlanDraft>(key: K, value: string) {
+    setDraft((d) => ({ ...d, [key]: value }));
+  }
 
   function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
-    const trimmedPrice = price.trim();
-    const priceMinor = trimmedPrice === "" ? null : parseEURToMinor(trimmedPrice);
-    if (trimmedPrice !== "" && priceMinor === null) {
-      setError(t.priceError);
-      return;
+
+    let priceMinor: number | null = null;
+    if (draft.price.trim() !== "") {
+      priceMinor = parseEURToMinor(draft.price);
+      if (priceMinor === null) {
+        setError(tr("Prezzo non valido. Es.: 120,00 (o lascia vuoto per prezzo libero)", "Invalid price. E.g. 120,00 (or leave blank for no fixed price)"));
+        return;
+      }
     }
+
+    const features = draft.featuresText
+      .split("\n")
+      .map((f) => f.trim())
+      .filter(Boolean);
+
     startTransition(async () => {
       const result = await savePlan({
         id: plan?.id,
-        title: title.trim(),
-        description: description.trim() || null,
+        name: draft.name.trim(),
+        description: draft.description.trim() || null,
         price_minor: priceMinor,
-        price_suffix: priceSuffix.trim() || null,
-        badge: badge.trim() || null,
+        price_suffix: draft.price_suffix.trim() || null,
+        badge: draft.badge.trim() || null,
+        features,
         active,
-        sort_order: sortOrder,
+        sort_order: plan?.sort_order ?? 0,
       });
       if (result.error) setError(result.error);
       else onDone();
@@ -411,7 +254,7 @@ function PlanForm({
   }
 
   function onDelete() {
-    if (!plan || !window.confirm(t.confirmDelete)) return;
+    if (!plan) return;
     startTransition(async () => {
       const result = await deletePlan(plan.id);
       if (result.error) setError(result.error);
@@ -422,80 +265,83 @@ function PlanForm({
   return (
     <form
       onSubmit={onSubmit}
-      className="mb-4 space-y-3 rounded-[18px] bg-card p-4"
+      className="space-y-4"
     >
-      <p className="font-semibold">{plan ? t.editPlan : t.newPlan}</p>
       <label className="block">
-        <span className="mb-1 block text-sm font-medium">{t.title}</span>
+        <span className="mb-1 block text-sm font-medium">{tr("Nome", "Name")}</span>
         <input
           required
-          minLength={2}
           maxLength={80}
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-          placeholder={t.titlePh}
+          value={draft.name}
+          onChange={(e) => set("name", e.target.value)}
+          className="w-full"
+          placeholder={tr("Piano mensile", "Monthly plan")}
         />
       </label>
+
       <label className="block">
-        <span className="mb-1 block text-sm font-medium">{t.description}</span>
+        <span className="mb-1 block text-sm font-medium">
+          {tr("Descrizione (facoltativa)", "Description (optional)")}
+        </span>
         <textarea
           maxLength={600}
-          rows={3}
-          value={description}
-          onChange={(e) => setDescription(e.target.value)}
-          className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-          placeholder={t.descriptionPh}
+          rows={2}
+          value={draft.description}
+          onChange={(e) => set("description", e.target.value)}
+          className="w-full"
+          placeholder={tr("Vieni ogni settimana e paghi meno", "Come every week and pay less")}
         />
       </label>
+
       <div className="flex flex-wrap gap-3">
-        <label className="block min-w-36 flex-1">
+        <label className="block min-w-32 flex-1">
           <span className="mb-1 block text-sm font-medium">
-            {t.price}{" "}
-            <span className="font-normal text-zinc-400">{t.priceOpt}</span>
+            {tr("Prezzo (€)", "Price (€)")} <span className="font-normal text-zinc-400">{tr("— facoltativo", "— optional")}</span>
           </span>
           <input
             inputMode="decimal"
-            value={price}
-            onChange={(e) => setPrice(e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            placeholder={t.pricePh}
+            value={draft.price}
+            onChange={(e) => set("price", e.target.value)}
+            className="w-full"
+            placeholder="120,00"
           />
         </label>
-        <label className="block min-w-36 flex-1">
-          <span className="mb-1 block text-sm font-medium">{t.priceSuffix}</span>
+        <label className="block min-w-32 flex-1">
+          <span className="mb-1 block text-sm font-medium">
+            {tr("Testo dopo il prezzo", "Text after the price")}
+          </span>
           <input
             maxLength={30}
-            value={priceSuffix}
-            onChange={(e) => setPriceSuffix(e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            placeholder={t.priceSuffixPh}
+            value={draft.price_suffix}
+            onChange={(e) => set("price_suffix", e.target.value)}
+            className="w-full"
+            placeholder={tr("/mese, a persona…", "/month, per person…")}
+          />
+        </label>
+        <label className="block min-w-32 flex-1">
+          <span className="mb-1 block text-sm font-medium">{tr("Etichetta (facoltativa)", "Badge (optional)")}</span>
+          <input
+            maxLength={30}
+            value={draft.badge}
+            onChange={(e) => set("badge", e.target.value)}
+            className="w-full"
+            placeholder={tr("Più scelto, Promo…", "Most popular, Offer…")}
           />
         </label>
       </div>
-      <div className="flex flex-wrap gap-3">
-        <label className="block min-w-36 flex-1">
-          <span className="mb-1 block text-sm font-medium">{t.badge}</span>
-          <input
-            maxLength={30}
-            value={badge}
-            onChange={(e) => setBadge(e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            placeholder={t.badgePh}
-          />
-        </label>
-        <label className="block w-36">
-          <span className="mb-1 block text-sm font-medium">{t.sortOrder}</span>
-          <input
-            type="number"
-            min={0}
-            max={999}
-            value={sortOrder}
-            onChange={(e) => setSortOrder(Number(e.target.value))}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-          />
-        </label>
-      </div>
+
+      <label className="block">
+        <span className="mb-1 block text-sm font-medium">
+          {tr("Vantaggi e regole", "Benefits and rules")} <span className="font-normal text-zinc-400">{tr("— uno per riga", "— one per line")}</span>
+        </span>
+        <textarea
+          rows={4}
+          value={draft.featuresText}
+          onChange={(e) => set("featuresText", e.target.value)}
+          className="w-full"
+          placeholder={tr("4 appuntamenti al mese\nPrenotazione prioritaria\nSconto sui prodotti", "4 appointments a month\nPriority booking\nDiscount on products")}
+        />
+      </label>
 
       <label className="flex items-center gap-2 text-sm">
         <input
@@ -503,39 +349,11 @@ function PlanForm({
           checked={active}
           onChange={(e) => setActive(e.target.checked)}
         />
-        {t.visible}
+        {tr("Visibile sulla pagina pubblica", "Visible on the public page")}
       </label>
 
-      {error && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-      )}
-
-      <div className="flex flex-wrap gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-full bg-tint px-4 py-2 text-sm font-medium text-white disabled:opacity-60 ui-press hover:bg-emerald-700"
-        >
-          {pending ? t.saving : t.save}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          className="rounded-lg border border-zinc-200 px-4 py-2 text-sm hover:border-zinc-300"
-        >
-          {t.cancel}
-        </button>
-        {plan && (
-          <button
-            type="button"
-            disabled={pending}
-            onClick={onDelete}
-            className="ml-auto rounded-lg border border-red-200 px-4 py-2 text-sm font-medium text-red-600 disabled:opacity-60"
-          >
-            {t.delete}
-          </button>
-        )}
-      </div>
+      <ErrorNote>{error}</ErrorNote>
+      <FormActions pending={pending} onCancel={onCancel} onDelete={plan ? onDelete : undefined} />
     </form>
   );
 }

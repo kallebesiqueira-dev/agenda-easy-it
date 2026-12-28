@@ -36,7 +36,7 @@ await ctx.addInitScript(() => {
   function Granted() { return {}; }
   Granted.permission = "granted";
   Granted.requestPermission = async () => "granted";
-  // @ts-ignore
+  // @ts-expect-error: sostituzione solo per le schermate
   window.Notification = Granted;
 });
 

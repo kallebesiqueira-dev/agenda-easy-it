@@ -1,32 +1,21 @@
 "use client";
 
-import { useLang } from "@/lib/i18n/use-lang";
+import { useT } from "@/lib/i18n/use-lang";
 
 export default function GlobalError({ reset }: { error: Error; reset: () => void }) {
-  const lang = useLang();
-  const t =
-    lang === "en"
-      ? {
-          title: "Something went wrong",
-          sub: "Try again in a moment. If it persists, contact support.",
-          retry: "Try again",
-        }
-      : {
-          title: "Qualcosa è andato storto",
-          sub: "Riprova tra qualche istante. Se il problema persiste, contatta il supporto.",
-          retry: "Riprova",
-        };
-
+  const tr = useT();
   return (
-    <main className="flex ui-panel ui-grain relative min-h-dvh flex-col items-center justify-center px-4 py-10 text-center text-zinc-900">
-      <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold">{t.title}</h1>
-      <p className="mt-1 max-w-sm text-sm text-zinc-500">{t.sub}</p>
+    <main className="flex min-h-dvh flex-col items-center justify-center bg-zinc-100 px-4 text-center text-zinc-900">
+      <h1 className="text-xl font-bold">{tr("Qualcosa è andato storto", "Something went wrong")}</h1>
+      <p className="mt-1 max-w-sm text-sm text-zinc-500">
+        {tr("Riprova tra poco. Se continua, scrivi al supporto.", "Try again in a moment. If it keeps happening, contact support.")}
+      </p>
       <button
         type="button"
         onClick={reset}
-        className="ui-press mt-6 inline-flex min-h-11 items-center rounded-full bg-tint px-5 font-semibold text-white"
+        className="mt-6 rounded-xl bg-zinc-900 px-5 py-2.5 font-semibold text-white"
       >
-        {t.retry}
+        {tr("Riprova", "Try again")}
       </button>
     </main>
   );

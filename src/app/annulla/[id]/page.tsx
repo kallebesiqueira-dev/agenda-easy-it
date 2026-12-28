@@ -1,14 +1,13 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
-import { LanguageSwitcher } from "@/components/language-switcher";
 import { formatDateTimeInTz } from "@/lib/dates";
-import { getLang } from "@/lib/i18n/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import { CancelPanel } from "./cancel-panel";
+import { getT } from "@/lib/i18n/server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const lang = await getLang();
-  return { title: lang === "en" ? "Cancel booking — Agenda Easy" : "Annulla prenotazione — Agenda Easy" };
+  const tr = await getT();
+  return { title: tr("Annulla prenotazione — Agenda Easy", "Cancel booking — Agenda Easy") };
 }
 
 interface Props {
@@ -17,9 +16,9 @@ interface Props {
 }
 
 export default async function CancelBookingPage({ params, searchParams }: Props) {
+  const tr = await getT();
   const { id } = await params;
   const { t: token } = await searchParams;
-  const lang = await getLang();
   if (!token || !/^[0-9a-f-]{36}$/.test(id) || !/^[0-9a-f-]{36}$/.test(token)) {
     notFound();
   }
@@ -31,7 +30,7 @@ export default async function CancelBookingPage({ params, searchParams }: Props)
       "id, starts_at, status, cancel_token, business:businesses(name, timezone), service:services(name)"
     )
     .eq("id", id)
-    .eq("cancel_token", token) // token validato nel database, non in memoria
+    .eq("cancel_token", token) // token validado no banco, não em memória
     .maybeSingle();
 
   const appt = data as unknown as {
@@ -45,17 +44,12 @@ export default async function CancelBookingPage({ params, searchParams }: Props)
 
   if (!appt || appt.cancel_token !== token || !appt.business) notFound();
 
-  const when = formatDateTimeInTz(appt.starts_at, appt.business.timezone, lang);
+  const when = formatDateTimeInTz(appt.starts_at, appt.business.timezone, tr.lang);
 
   return (
-    <main className="flex ui-panel ui-grain relative min-h-dvh items-center justify-center px-4 py-10 text-zinc-900">
-      <div className="w-full max-w-sm rounded-3xl border border-zinc-900/[0.06] bg-card p-6 shadow-lg sm:p-8">
-        <div className="flex items-start justify-between gap-2">
-          <h1 className="font-[family-name:var(--font-display)] text-2xl font-semibold">
-            {lang === "en" ? "Cancel booking" : "Annulla prenotazione"}
-          </h1>
-          <LanguageSwitcher current={lang} />
-        </div>
+    <main className="flex min-h-dvh items-center justify-center bg-zinc-100 px-4 text-zinc-900">
+      <div className="w-full max-w-sm rounded-2xl bg-white p-6 shadow-sm">
+        <h1 className="text-xl font-bold">{tr("Annulla prenotazione", "Cancel booking")}</h1>
         <div className="mt-3 rounded-xl bg-zinc-50 p-3 text-sm">
           <p className="font-medium">{appt.service?.name}</p>
           <p className="text-zinc-600">{appt.business.name}</p>
@@ -66,7 +60,6 @@ export default async function CancelBookingPage({ params, searchParams }: Props)
           token={token}
           alreadyCancelled={appt.status === "cancelled"}
           finished={appt.status === "completed" || appt.status === "no_show"}
-          lang={lang}
         />
       </div>
     </main>

@@ -6,6 +6,8 @@
  */
 
 import { headers } from "next/headers";
+import { safeNextPath } from "@/lib/safe-next";
+import { SITE_URL } from "@/lib/site";
 import { verifyTurnstile, type TurnstileAction } from "@/lib/turnstile";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { signInSchema } from "@/lib/validation";
@@ -39,6 +41,8 @@ export async function signUpWithEmail(input: {
   email: string;
   password: string;
   turnstileToken?: string;
+  /** Dove tornare dopo la conferma via e-mail (es. l'invito nel team). */
+  next?: string;
 }): Promise<Gate | { ok: true; confirm: boolean }> {
   const blocked = await gate(input.turnstileToken, "signup");
   if (blocked) return blocked;
@@ -47,7 +51,10 @@ export async function signUpWithEmail(input: {
   if (!parsed.success) return { error: "invalid" };
 
   const supabase = await createSupabaseServerClient();
-  const { data, error } = await supabase.auth.signUp(parsed.data);
+  const { data, error } = await supabase.auth.signUp({
+    ...parsed.data,
+    options: { emailRedirectTo: `${SITE_URL}/auth/callback?next=${encodeURIComponent(safeNextPath(input.next))}` },
+  });
   if (error) {
     return { error: error.message.includes("already registered") ? "exists" : "create" };
   }

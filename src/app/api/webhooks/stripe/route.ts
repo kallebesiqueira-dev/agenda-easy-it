@@ -1,186 +1,77 @@
 /**
  * POST /api/webhooks/stripe — ciclo di vita dell'abbonamento.
  *
- * Verifica la firma (STRIPE_WEBHOOK_SECRET) sul body RAW e sincronizza la
- * tabella `subscriptions`:
- *   checkout.session.completed      → collega la subscription appena creata
- *   customer.subscription.updated   → sincronizza lo stato
- *   customer.subscription.deleted   → canceled
- *   invoice.paid                    → active (+ last_paid_at)
- *   invoice.payment_failed          → past_due (+ overdue_since al 1º fallimento)
- *
- * Eventi da abilitare nell'endpoint del Dashboard Stripe: gli stessi qui sopra.
+ * Verifica la firma sul body RAW, poi rilegge l'abbonamento da Stripe e ne
+ * copia lo stato (vedi lib/billing/stripe). Eventi da abilitare nell'endpoint:
+ *   checkout.session.completed, customer.subscription.created / updated /
+ *   deleted, invoice.paid, invoice.payment_failed
  */
 
 import type Stripe from "stripe";
+import { refreshReferralCompForReferred } from "@/lib/billing/referrals";
+import { syncFromStripe } from "@/lib/billing/stripe";
 import { getStripe } from "@/lib/stripe/client";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import type { SubscriptionStatus } from "@/types/database";
 
-/** Mappa stato Stripe → stato interno. null = non toccare la riga. */
-function mapStatus(s: Stripe.Subscription.Status): SubscriptionStatus | null {
-  switch (s) {
-    case "trialing":
-      return "trialing";
-    case "active":
-      return "active";
-    case "past_due":
-    case "unpaid":
-      return "past_due";
-    case "canceled":
-    case "incomplete_expired":
-      return "canceled";
-    default:
-      return null; // incomplete/paused: in attesa, non cambia l'accesso
-  }
-}
+const idOf = (ref: string | { id: string } | null | undefined): string | null =>
+  !ref ? null : typeof ref === "string" ? ref : ref.id;
 
-/** business_id dalla metadata della subscription (fonte primaria). */
-function businessIdOf(sub: Stripe.Subscription): string | null {
-  return sub.metadata?.business_id ?? null;
-}
-
-async function syncSubscription(sub: Stripe.Subscription): Promise<void> {
-  const admin = createSupabaseAdminClient();
-  const status = mapStatus(sub.status);
-  if (!status) return;
-
-  const patch: Record<string, unknown> = {
-    stripe_subscription_id: sub.id,
-    stripe_customer_id:
-      typeof sub.customer === "string" ? sub.customer : sub.customer.id,
-    status,
-    updated_at: new Date().toISOString(),
-  };
-  if (sub.trial_end) {
-    patch.trial_ends_at = new Date(sub.trial_end * 1000).toISOString();
-  }
-  if (status === "active") {
-    patch.overdue_since = null;
-  }
-
-  const businessId = businessIdOf(sub);
-  const query = admin.from("subscriptions").update(patch);
-  const { error } = businessId
-    ? await query.eq("business_id", businessId)
-    : await query.eq("stripe_subscription_id", sub.id);
-  if (error) console.error("stripe webhook sync error", error);
-}
-
-/** Id della subscription di una invoice (posizione cambiata tra versioni API). */
+/** Abbonamento di una fattura (la posizione cambia tra versioni dell'API). */
 function invoiceSubscriptionId(invoice: Stripe.Invoice): string | null {
-  const parent = (
-    invoice as unknown as {
-      parent?: { subscription_details?: { subscription?: string | { id: string } } };
-    }
-  ).parent;
-  const fromParent = parent?.subscription_details?.subscription;
-  if (fromParent) {
-    return typeof fromParent === "string" ? fromParent : fromParent.id;
-  }
-  const legacy = (invoice as unknown as { subscription?: string | { id: string } })
-    .subscription;
-  if (legacy) return typeof legacy === "string" ? legacy : legacy.id;
-  return null;
+  const inv = invoice as unknown as {
+    parent?: { subscription_details?: { subscription?: string | { id: string } } };
+    subscription?: string | { id: string };
+  };
+  return idOf(inv.parent?.subscription_details?.subscription) ?? idOf(inv.subscription);
 }
 
 export async function POST(request: Request) {
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
-  if (!secret) {
-    // Fail-closed: senza secret configurato, nessuno esegue.
-    return Response.json({ error: "not_configured" }, { status: 503 });
-  }
+  if (!secret) return Response.json({ error: "not_configured" }, { status: 503 });
 
   const signature = request.headers.get("stripe-signature");
-  if (!signature) {
-    return Response.json({ error: "missing_signature" }, { status: 400 });
-  }
+  if (!signature) return Response.json({ error: "missing_signature" }, { status: 400 });
 
   let event: Stripe.Event;
   try {
-    const stripe = getStripe();
-    const rawBody = await request.text();
-    event = await stripe.webhooks.constructEventAsync(rawBody, signature, secret);
+    event = await getStripe().webhooks.constructEventAsync(await request.text(), signature, secret);
   } catch (err) {
-    console.error(
-      "stripe webhook signature error",
-      err instanceof Error ? err.message : err
-    );
+    console.error("stripe webhook signature error", err instanceof Error ? err.name : "unknown");
     return Response.json({ error: "invalid_signature" }, { status: 400 });
   }
 
-  const admin = createSupabaseAdminClient();
+  let subscriptionId: string | null = null;
+  let paidNow = false;
+  switch (event.type) {
+    case "checkout.session.completed":
+      if (event.data.object.mode === "subscription") subscriptionId = idOf(event.data.object.subscription);
+      break;
+    case "customer.subscription.created":
+    case "customer.subscription.updated":
+    case "customer.subscription.deleted":
+      subscriptionId = event.data.object.id;
+      break;
+    case "invoice.paid":
+      subscriptionId = invoiceSubscriptionId(event.data.object);
+      // La fattura da 0 € della prova non è un pagamento.
+      paidNow = event.data.object.amount_paid > 0;
+      break;
+    case "invoice.payment_failed":
+      subscriptionId = invoiceSubscriptionId(event.data.object);
+      break;
+  }
+  if (!subscriptionId) return Response.json({ received: true });
 
   try {
-    switch (event.type) {
-      case "checkout.session.completed": {
-        const session = event.data.object as Stripe.Checkout.Session;
-        if (session.mode !== "subscription" || !session.subscription) break;
-        const subId =
-          typeof session.subscription === "string"
-            ? session.subscription
-            : session.subscription.id;
-        const stripe = getStripe();
-        const sub = await stripe.subscriptions.retrieve(subId);
-        await syncSubscription(sub);
-        break;
-      }
-
-      case "customer.subscription.created":
-      case "customer.subscription.updated":
-      case "customer.subscription.deleted": {
-        await syncSubscription(event.data.object as Stripe.Subscription);
-        break;
-      }
-
-      case "invoice.paid": {
-        const subId = invoiceSubscriptionId(event.data.object as Stripe.Invoice);
-        if (!subId) break;
-        const { error } = await admin
-          .from("subscriptions")
-          .update({
-            status: "active",
-            last_paid_at: new Date().toISOString(),
-            overdue_since: null,
-            updated_at: new Date().toISOString(),
-          })
-          .eq("stripe_subscription_id", subId);
-        if (error) console.error("invoice.paid update error", error);
-        break;
-      }
-
-      case "invoice.payment_failed": {
-        const subId = invoiceSubscriptionId(event.data.object as Stripe.Invoice);
-        if (!subId) break;
-        // overdue_since solo alla prima notifica (la tolleranza parte dal 1º ritardo)
-        const { data } = await admin
-          .from("subscriptions")
-          .select("overdue_since")
-          .eq("stripe_subscription_id", subId)
-          .maybeSingle();
-        const { error } = await admin
-          .from("subscriptions")
-          .update({
-            status: "past_due",
-            overdue_since: data?.overdue_since ?? new Date().toISOString(),
-            updated_at: new Date().toISOString(),
-          })
-          .eq("stripe_subscription_id", subId);
-        if (error) console.error("invoice.payment_failed update error", error);
-        break;
-      }
-
-      default:
-        // Evento non gestito: riconosce e ignora.
-        break;
-    }
+    await syncFromStripe(subscriptionId, paidNow);
+    // Amici attivi in più o in meno: aggiorna chi ha invitato questa attività.
+    const { data } = await createSupabaseAdminClient()
+      .from("subscriptions").select("business_id").eq("stripe_subscription_id", subscriptionId).maybeSingle();
+    if (data) await refreshReferralCompForReferred(data.business_id);
   } catch (err) {
-    console.error(
-      "stripe webhook handler error",
-      err instanceof Error ? err.message : err
-    );
+    // 500: Stripe riprova da solo.
+    console.error("stripe webhook handler error", err instanceof Error ? err.message : "unknown");
     return Response.json({ error: "handler_error" }, { status: 500 });
   }
-
   return Response.json({ received: true });
 }

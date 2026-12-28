@@ -1,124 +1,45 @@
 "use client";
 
 /**
- * Flusso pubblico di prenotazione a passi. Mobile-first — il link verrà aperto
- * perlopiù dal WhatsApp/Instagram dell'attività.
+ * Fluxo público de reserva em etapas. Mobile-first — o link será aberto
+ * majoritariamente pelo WhatsApp/Instagram do negócio.
  *
- * Il server è l'autorità: questa UI raccoglie solo le scelte; disponibilità e
- * importi vengono sempre ricalcolati in /api/public/*.
- *
- * Oltre ai servizi prenotabili, la pagina mostra i piani/promozioni e i
- * prodotti in vetrina (non prenotabili: si richiedono su WhatsApp o sul posto).
+ * O servidor é a autoridade: esta UI só coleta escolhas; disponibilidade e
+ * valores são sempre recalculados em /api/public/*.
  */
 
-import { IconCheckCircle } from "@/components/icons";
 import { useMemo, useState } from "react";
 import Image from "next/image";
 import type {
   AvailableSlot,
   BookingResult,
   PublicBusinessProfile,
+  PublicPlan,
+  PublicProduct,
   PublicService,
 } from "@/types/database";
-import { LanguageSwitcher } from "@/components/language-switcher";
-import { AuthWaves } from "@/components/auth/auth-waves";
+import { IconBag, IconCheck, IconChevronDown, IconChevronRight, IconScissors, IconTicket } from "@/components/icons";
+import { brandInk } from "@/lib/brand";
 import { formatDateTimeInTz, formatTimeInTz, todayInTz } from "@/lib/dates";
-import { intlLocale, type Lang } from "@/lib/i18n";
 import { formatEUR } from "@/lib/money";
 import { mediaUrl } from "@/lib/storage";
+import { whatsappUrl } from "@/lib/phone";
+import { useT } from "@/lib/i18n/use-lang";
+import { perLang, type Tr } from "@/lib/i18n";
+import { LanguageSwitcher } from "@/components/language-switcher";
 
-/** Finestra massima di prenotazione futura. Decisione di prodotto: 30 giorni. */
+/** Janela máxima de agendamento futuro. Decisão de produto: 30 dias. */
 const MAX_ADVANCE_DAYS = 30;
-
-/**
- * Colore del testo sopra il colore del brand: bianco sulle tinte scure, quasi
- * nero su quelle chiare (oro, giallo…). Sceglie il candidato con il contrasto
- * WCAG maggiore rispetto alla luminanza relativa del brand.
- */
-function brandInk(hex: string): string {
-  const raw = hex.replace("#", "").trim();
-  const full =
-    raw.length === 3 ? [...raw].map((c) => c + c).join("") : raw;
-  if (!/^[0-9a-f]{6}$/i.test(full)) return "#ffffff";
-  const [r, g, b] = [0, 2, 4].map((i) => {
-    const c = parseInt(full.slice(i, i + 2), 16) / 255;
-    return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-  });
-  const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b;
-  return luminance > 0.179 ? "#18181b" : "#ffffff";
-}
-
-/**
- * Variante del brand leggibile come testo su fondo bianco: le tinte chiare
- * (oro, giallo…) vengono scurite in HSL — stessa tonalità — finché il
- * contrasto WCAG con il bianco raggiunge 4.5:1; quelle scure restano uguali.
- */
-function brandText(hex: string): string {
-  const raw = hex.replace("#", "").trim();
-  const full = raw.length === 3 ? [...raw].map((c) => c + c).join("") : raw;
-  if (!/^[0-9a-f]{6}$/i.test(full)) return "#18181b";
-  const rgb = [0, 2, 4].map(
-    (i) => parseInt(full.slice(i, i + 2), 16) / 255,
-  ) as [number, number, number];
-
-  const contrastWithWhite = ([r, g, b]: [number, number, number]) => {
-    const lin = (c: number) =>
-      c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
-    return 1.05 / (0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) + 0.05);
-  };
-  if (contrastWithWhite(rgb) >= 4.5) return hex;
-
-  // RGB → HSL, per poter abbassare solo la luminosità
-  const [r, g, b] = rgb;
-  const max = Math.max(r, g, b);
-  const min = Math.min(r, g, b);
-  const d = max - min;
-  let h = 0;
-  if (d > 0) {
-    if (max === r) h = ((g - b) / d + (g < b ? 6 : 0)) / 6;
-    else if (max === g) h = ((b - r) / d + 2) / 6;
-    else h = ((r - g) / d + 4) / 6;
-  }
-  let l = (max + min) / 2;
-  const s = d === 0 ? 0 : d / (1 - Math.abs(2 * l - 1));
-
-  const hslToRgb = (): [number, number, number] => {
-    const c = (1 - Math.abs(2 * l - 1)) * s;
-    const x = c * (1 - Math.abs(((h * 6) % 2) - 1));
-    const m = l - c / 2;
-    const seg = Math.min(Math.floor(h * 6), 5);
-    const [r1, g1, b1] = [
-      [c, x, 0],
-      [x, c, 0],
-      [0, c, x],
-      [0, x, c],
-      [x, 0, c],
-      [c, 0, x],
-    ][seg];
-    return [r1 + m, g1 + m, b1 + m];
-  };
-
-  let out = rgb;
-  while (l > 0.05 && contrastWithWhite(out) < 4.5) {
-    l -= 0.03;
-    out = hslToRgb();
-  }
-  const toHex = (c: number) =>
-    Math.round(Math.max(0, Math.min(1, c)) * 255)
-      .toString(16)
-      .padStart(2, "0");
-  return `#${out.map(toHex).join("")}`;
-}
 
 type Step = "service" | "professional" | "datetime" | "details" | "done";
 
 interface DayOption {
-  dateISO: string; // AAAA-MM-GG nel fuso dell'attività
-  weekdayLabel: string; // "lun"
+  dateISO: string; // AAAA-MM-DD no fuso do negócio
+  weekdayLabel: string; // "seg."
   dayLabel: string; // "14/10"
 }
 
-function buildDayOptions(timezone: string, locale: string): DayOption[] {
+function buildDayOptions(timezone: string, tr: Tr): DayOption[] {
   const todayISO = todayInTz(timezone);
   const [y, m, d] = todayISO.split("-").map(Number);
   const days: DayOption[] = [];
@@ -127,11 +48,11 @@ function buildDayOptions(timezone: string, locale: string): DayOption[] {
     const dateISO = date.toISOString().slice(0, 10);
     days.push({
       dateISO,
-      weekdayLabel: new Intl.DateTimeFormat(locale, {
+      weekdayLabel: new Intl.DateTimeFormat(tr.locale, {
         weekday: "short",
         timeZone: "UTC",
       }).format(date),
-      dayLabel: new Intl.DateTimeFormat(locale, {
+      dayLabel: new Intl.DateTimeFormat(tr.locale, {
         day: "2-digit",
         month: "2-digit",
         timeZone: "UTC",
@@ -141,171 +62,21 @@ function buildDayOptions(timezone: string, locale: string): DayOption[] {
   return days;
 }
 
-interface BookingCopy {
-  errors: Record<string, string>;
-  genericError: string;
-  connError: string;
-  onlineBooking: string;
-  chooseService: string;
-  noServices: string;
-  chooseWho: (label: string) => string;
-  anyAvailable: string;
-  moreSlots: string;
-  chooseDateTime: string;
-  selectDay: string;
-  searching: string;
-  noSlots: string;
-  yourDetails: string;
-  nameLabel: string;
-  namePh: string;
-  phoneLabel: string;
-  phonePh: string;
-  emailLabel: string;
-  emailOpt: string;
-  emailPh: string;
-  payOnSite: string;
-  bookCta: string;
-  bookingCta: string;
-  bookedTitle: string;
-  bookedHint: string;
-  waMessage: (args: { name: string; service: string; when: string }) => string;
-  waContact: string;
-  unexpected: string;
-  cancelThis: string;
-  upTo2h: string;
-  poweredBy: string;
-  backAria: string;
-  totalLabel: string;
-  plansTitle: string;
-  plansAsk: string;
-  waPlanMessage: (title: string) => string;
-  productsTitle: string;
-  productsHint: string;
-  waProductMessage: (name: string) => string;
-}
+const ERROR_MESSAGES = perLang((tr: Tr): Record<string, string> => ({
+  slot_unavailable: tr("Questo orario è appena stato preso. Scegline un altro.", "This time has just been taken. Pick another one."),
+  slot_taken: tr("Questo orario è appena stato preso. Scegline un altro.", "This time has just been taken. Pick another one."),
+  slot_in_past: tr("Questo orario è già passato. Scegline un altro.", "This time has already passed. Pick another one."),
+  invalid_input: tr("Controlla nome e telefono e riprova.", "Check your name and phone and try again."),
+  too_many_bookings:
+    tr("Hai già troppe prenotazioni future in questa attività. Annullane una o contatta l'attività.", "You already have too many upcoming bookings here. Cancel one or contact the business."),
+  rate_limited: tr("Troppi tentativi di seguito. Aspetta qualche minuto e riprova.", "Too many attempts in a row. Wait a few minutes and try again."),
+}));
 
-const COPY: Record<Lang, BookingCopy> = {
-  it: {
-    errors: {
-      slot_unavailable: "Questo orario è appena stato occupato. Scegline un altro.",
-      slot_taken: "Questo orario è appena stato occupato. Scegline un altro.",
-      slot_in_past: "Questo orario è già passato. Scegline un altro.",
-      invalid_input: "Controlla nome e telefono e riprova.",
-      too_many_bookings:
-        "Hai già troppe prenotazioni future in questa attività. Annullane una o contatta l'attività.",
-      rate_limited: "Troppi tentativi di fila. Attendi qualche minuto e riprova.",
-    },
-    genericError: "Operazione non riuscita. Riprova.",
-    connError: "Errore di connessione. Controlla la tua rete e riprova.",
-    onlineBooking: "Prenotazioni online",
-    chooseService: "Scegli il servizio",
-    noServices: "Nessun servizio disponibile al momento.",
-    chooseWho: (label) => `Scegli il ${label.toLowerCase()}`,
-    anyAvailable: "Qualsiasi disponibile",
-    moreSlots: "Più orari liberi",
-    chooseDateTime: "Scegli data e orario",
-    selectDay: "Seleziona un giorno per vedere gli orari.",
-    searching: "Ricerca degli orari…",
-    noSlots: "Nessun orario libero in questo giorno. Prova un'altra data.",
-    yourDetails: "I tuoi dati",
-    nameLabel: "Nome",
-    namePh: "Il tuo nome",
-    phoneLabel: "WhatsApp / cellulare",
-    phonePh: "333 123 4567",
-    emailLabel: "E-mail",
-    emailOpt: "(opzionale)",
-    emailPh: "Per ricevere il promemoria dell'appuntamento",
-    payOnSite:
-      "Nessun pagamento anticipato: paghi direttamente sul posto, in contanti o con carta.",
-    bookCta: "Prenota l'orario",
-    bookingCta: "Prenotazione…",
-    bookedTitle: "Prenotazione confermata!",
-    bookedHint: "Ti aspettiamo. Il pagamento avviene sul posto.",
-    waMessage: ({ name, service, when }) =>
-      `Ciao! Sono ${name}. Ho appena prenotato ${service} per ${when}.`,
-    waContact: "Scrivi all'attività su WhatsApp",
-    unexpected: "Imprevisto?",
-    cancelThis: "Annulla questa prenotazione",
-    upTo2h: "(fino a 2h prima dell'orario).",
-    poweredBy: "Prenotazioni con Agenda Easy",
-    backAria: "Indietro",
-    totalLabel: "Totale:",
-    plansTitle: "Piani e promozioni",
-    plansAsk: "Richiedi su WhatsApp",
-    waPlanMessage: (title) =>
-      `Ciao! Ho visto "${title}" sulla vostra pagina e vorrei saperne di più.`,
-    productsTitle: "Prodotti",
-    productsHint: "Disponibili in negozio — chiedi al tuo appuntamento.",
-    waProductMessage: (name) =>
-      `Ciao! Ho visto "${name}" sulla vostra pagina e vorrei acquistarlo.`,
-  },
-  en: {
-    errors: {
-      slot_unavailable: "This slot was just taken. Please pick another one.",
-      slot_taken: "This slot was just taken. Please pick another one.",
-      slot_in_past: "This slot has already passed. Please pick another one.",
-      invalid_input: "Check your name and phone number and try again.",
-      too_many_bookings:
-        "You already have too many upcoming bookings here. Cancel one or contact the business.",
-      rate_limited: "Too many attempts in a row. Please wait a few minutes and try again.",
-    },
-    genericError: "Something went wrong. Please try again.",
-    connError: "Connection error. Check your network and try again.",
-    onlineBooking: "Online bookings",
-    chooseService: "Choose a service",
-    noServices: "No services available at the moment.",
-    chooseWho: () => "Choose a professional",
-    anyAvailable: "Any available",
-    moreSlots: "More free slots",
-    chooseDateTime: "Choose date and time",
-    selectDay: "Select a day to see available times.",
-    searching: "Looking for available times…",
-    noSlots: "No free slots on this day. Try another date.",
-    yourDetails: "Your details",
-    nameLabel: "Name",
-    namePh: "Your name",
-    phonePh: "333 123 4567",
-    phoneLabel: "WhatsApp / mobile",
-    emailLabel: "E-mail",
-    emailOpt: "(optional)",
-    emailPh: "To receive an appointment reminder",
-    payOnSite:
-      "No upfront payment: you pay on site, in cash or by card.",
-    bookCta: "Book this slot",
-    bookingCta: "Booking…",
-    bookedTitle: "Booking confirmed!",
-    bookedHint: "See you there. Payment happens on site.",
-    waMessage: ({ name, service, when }) =>
-      `Hi! I'm ${name}. I've just booked ${service} for ${when}.`,
-    waContact: "Message the business on WhatsApp",
-    unexpected: "Change of plans?",
-    cancelThis: "Cancel this booking",
-    upTo2h: "(up to 2h before the appointment).",
-    poweredBy: "Bookings by Agenda Easy",
-    backAria: "Back",
-    totalLabel: "Total:",
-    plansTitle: "Plans & promotions",
-    plansAsk: "Ask on WhatsApp",
-    waPlanMessage: (title) =>
-      `Hi! I saw "${title}" on your page and I'd like to know more.`,
-    productsTitle: "Products",
-    productsHint: "Available in store — ask at your appointment.",
-    waProductMessage: (name) =>
-      `Hi! I saw "${name}" on your page and I'd like to buy it.`,
-  },
-};
-
-export function BookingFlow({
-  profile,
-  lang,
-}: {
-  profile: PublicBusinessProfile;
-  lang: Lang;
-}) {
-  const t = COPY[lang];
+export function BookingFlow({ profile }: { profile: PublicBusinessProfile }) {
+  const tr = useT();
   const [step, setStep] = useState<Step>("service");
   const [service, setService] = useState<PublicService | null>(null);
-  /** undefined = non ancora scelto; null = "qualsiasi disponibile" */
+  /** undefined = ainda não escolhido; null = "qualquer disponível" */
   const [professionalId, setProfessionalId] = useState<string | null | undefined>();
   const [dateISO, setDateISO] = useState<string | null>(null);
   const [slots, setSlots] = useState<AvailableSlot[] | null>(null);
@@ -318,12 +89,9 @@ export function BookingFlow({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<BookingResult | null>(null);
 
-  const dayOptions = useMemo(
-    () => buildDayOptions(profile.timezone, intlLocale(lang)),
-    [profile.timezone, lang]
-  );
+  const dayOptions = useMemo(() => buildDayOptions(profile.timezone, tr), [profile.timezone, tr]);
 
-  /** Chiamato nei handler (clic sul giorno / retry), mai negli effetti. */
+  /** Chamado em handlers (clique no dia / retry), nunca em efeitos. */
   async function loadSlots(date: string, forProfessionalId = professionalId) {
     if (!service) return;
     setSlotsLoading(true);
@@ -346,15 +114,15 @@ export function BookingFlow({
     }
   }
 
-  /** Reset al cambio di servizio/professionista: gli slot vecchi diventano invalidi. */
+  /** Reset ao trocar serviço/profissional: slots antigos ficam inválidos. */
   function resetDateSelection() {
     setDateISO(null);
     setSlots(null);
     setSelectedSlot(null);
   }
 
-  // Slot deduplicati per orario (più professionisti liberi nello stesso
-  // orario diventano un'unica opzione con "qualsiasi disponibile").
+  // Slots deduplicados por horário (vários profissionais livres no mesmo
+  // horário viram uma opção só quando "qualquer disponível").
   const timeOptions = useMemo(() => {
     if (!slots) return [];
     const seen = new Map<string, AvailableSlot>();
@@ -385,7 +153,8 @@ export function BookingFlow({
       });
       const json = await res.json();
       if (!res.ok) {
-        const message = t.errors[json.error] ?? t.genericError;
+        const message =
+          ERROR_MESSAGES(tr)[json.error] ?? tr("Prenotazione non riuscita. Riprova.", "Couldn't complete the booking. Please try again.");
         setError(message);
         if (json.error === "slot_unavailable" || json.error === "slot_taken") {
           setStep("datetime");
@@ -396,7 +165,7 @@ export function BookingFlow({
       setResult(json.booking);
       setStep("done");
     } catch {
-      setError(t.connError);
+      setError(tr("Connessione assente. Controlla internet e riprova.", "Connection failed. Check your internet and try again."));
     } finally {
       setSubmitting(false);
     }
@@ -405,20 +174,15 @@ export function BookingFlow({
   const brandStyle = {
     "--brand": profile.brand_primary,
     "--brand-ink": brandInk(profile.brand_primary),
-    "--brand-text": brandText(profile.brand_primary),
   } as React.CSSProperties;
-  const waNumber = profile.whatsapp
-    ? `39${profile.whatsapp.replace(/\D/g, "")}`
-    : null;
 
   return (
-    <div style={brandStyle} className="relative isolate min-h-dvh bg-zinc-100 text-zinc-900">
-      <AuthWaves variant="public" color={profile.brand_primary} />
-      {/* Header in stile LinkedIn (stesso modello della versione BR): card con
-          copertina in proporzione fissa su ogni viewport, avatar che scavalca
-          il bordo e blocco identità separato dalla foto. */}
-      <header className="relative z-[1] mx-auto w-full max-w-md px-4 pt-4 sm:max-w-lg sm:pt-6 lg:max-w-xl">
-        <div className="overflow-hidden rounded-[22px] bg-card ring-1 ring-black/5">
+    <div style={brandStyle} className="min-h-dvh bg-zinc-100 text-zinc-900">
+      {/* Header estilo LinkedIn: card com capa em proporção fixa (mesma
+          moldura em mobile/tablet/desktop), avatar sobrepondo a borda e
+          bloco de identidade separado da foto. */}
+      <header className="mx-auto w-full max-w-md px-4 pt-4 sm:max-w-lg sm:pt-6 lg:max-w-2xl">
+        <div className="overflow-hidden rounded-3xl bg-white shadow-sm ring-1 ring-black/5">
           <div className="relative aspect-[5/2] w-full bg-[var(--brand)] sm:aspect-[3/1]">
             {profile.cover_path ? (
               <Image
@@ -429,11 +193,13 @@ export function BookingFlow({
                 priority
                 quality={90}
                 sizes="(max-width: 640px) 100vw, 576px"
+                // Capa estilo Facebook: preenche toda a moldura em qualquer
+                // tela, cortando o excesso. cover_position controla o foco.
                 className="object-cover"
                 style={{ objectPosition: `50% ${profile.cover_position}%` }}
               />
             ) : (
-              // bagliore decorativo sopra il colore del brand
+              // brilho decorativo sobre a cor da marca
               <div
                 aria-hidden
                 className="pointer-events-none absolute inset-0"
@@ -443,17 +209,17 @@ export function BookingFlow({
                 }}
               />
             )}
-            <div className="absolute right-3 top-3 z-10">
-              <LanguageSwitcher current={lang} variant="dark" />
+            <div className="absolute top-3 right-3 z-10">
+              <LanguageSwitcher current={tr.lang} variant="dark" />
             </div>
           </div>
-          {/* filo con il colore del brand che separa copertina e identità */}
+          {/* fio com a cor da marca separando capa e identidade */}
           <div
             aria-hidden
             className="h-1 bg-gradient-to-r from-[var(--brand)] via-[var(--brand)]/35 to-transparent"
           />
-          {/* relative: senza, l'<Image fill> della copertina (assoluto) copre
-              l'avatar che scavalca il bordo — il logo appariva tagliato */}
+          {/* relative: sem isso o <Image fill> da capa (absoluto) pinta por
+              cima do avatar que sobrepõe a borda — o logo aparecia cortado */}
           <div className="relative px-5 pb-5 sm:px-6">
             <div className="flex items-end justify-between gap-3">
               {profile.logo_path ? (
@@ -463,15 +229,15 @@ export function BookingFlow({
                   width={96}
                   height={96}
                   quality={90}
-                  className="-mt-10 size-20 shrink-0 rounded-[18px] bg-card object-contain p-1 shadow-md ring-4 ring-white sm:-mt-12 sm:size-24"
+                  className="-mt-10 size-20 shrink-0 rounded-2xl bg-white object-cover shadow-md ring-4 ring-white sm:-mt-12 sm:size-24"
                 />
               ) : (
-                <div className="-mt-10 flex size-20 shrink-0 items-center justify-center rounded-[18px] bg-[var(--brand)] text-3xl font-bold text-[var(--brand-ink)] shadow-md ring-4 ring-white sm:-mt-12 sm:size-24">
+                <div className="-mt-10 flex size-20 shrink-0 items-center justify-center rounded-2xl bg-[var(--brand-ink)] text-3xl font-bold text-white shadow-md ring-4 ring-white sm:-mt-12 sm:size-24">
                   {profile.name.charAt(0).toUpperCase()}
                 </div>
               )}
-              <span className="mb-1 whitespace-nowrap rounded-full bg-[var(--brand)]/10 px-3 py-1 text-xs font-medium text-[var(--brand-text)]">
-                {t.onlineBooking}
+              <span className="mb-1 whitespace-nowrap rounded-full bg-[var(--brand)]/10 px-3 py-1 text-xs font-medium text-[var(--brand-ink)]">
+                {tr("Prenotazione online", "Online booking")}
               </span>
             </div>
             <h1 className="mt-3 truncate text-2xl font-bold sm:text-3xl">
@@ -483,7 +249,7 @@ export function BookingFlow({
                   aria-hidden
                   viewBox="0 0 20 20"
                   fill="currentColor"
-                  className="size-4 shrink-0 text-[var(--brand-text)]"
+                  className="size-4 shrink-0 text-[var(--brand-ink)]"
                 >
                   <path
                     fillRule="evenodd"
@@ -494,178 +260,44 @@ export function BookingFlow({
                 <span className="truncate">{profile.address}</span>
               </p>
             )}
+            <a
+              href={`/${profile.slug}/account`}
+              className="mt-4 inline-flex items-center gap-2 rounded-full bg-[var(--brand)]/10 px-4 py-2 text-sm font-semibold text-[var(--brand-ink)] ring-1 ring-[var(--brand)]/20 transition-colors hover:bg-[var(--brand)]/15"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <circle cx="12" cy="8" r="3.5" />
+                <path d="M5 20c.8-3.4 3.5-5.5 7-5.5s6.2 2.1 7 5.5" />
+              </svg>
+              {tr("Il mio account", "My account")}
+            </a>
           </div>
         </div>
       </header>
 
-      <main className="relative z-[1] mx-auto w-full max-w-md px-4 pb-16 pt-4 sm:max-w-lg lg:max-w-xl">
-        <div className="rounded-[22px] bg-card p-5 ring-1 ring-black/5 sm:p-7">
+      <main className="mx-auto w-full max-w-md px-4 pb-16 pt-4 sm:max-w-lg lg:max-w-2xl">
+        <div className="rounded-3xl bg-white p-5 shadow-sm ring-1 ring-black/5 sm:p-7">
           {step === "service" && (
-            <StepShell title={t.chooseService}>
-              <ul className="space-y-2.5">
-                {profile.services.map((s) => (
-                  <li key={s.id}>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setService(s);
-                        resetDateSelection();
-                        setStep(
-                          profile.professionals.length > 1 ? "professional" : "datetime"
-                        );
-                        if (profile.professionals.length === 1) {
-                          setProfessionalId(profile.professionals[0].id);
-                        }
-                      }}
-                      className="group flex w-full items-center justify-between gap-3 rounded-[18px] border border-zinc-200 px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[var(--brand)] hover:shadow-md"
-                    >
-                      {s.image_path && (
-                        <Image
-                          src={mediaUrl(s.image_path)!}
-                          alt=""
-                          width={56}
-                          height={56}
-                          className="size-14 shrink-0 rounded-xl object-cover"
-                        />
-                      )}
-                      <span className="flex-1">
-                        <span className="block text-lg font-semibold text-zinc-900">
-                          {s.name}
-                        </span>
-                        <span className="block text-sm text-zinc-500">
-                          {s.duration_minutes} min
-                          {s.description ? ` · ${s.description}` : ""}
-                        </span>
-                      </span>
-                      <span className="shrink-0 rounded-full bg-zinc-100 px-3 py-1.5 text-sm font-semibold transition-colors group-hover:bg-[var(--brand)] group-hover:text-[var(--brand-ink)]">
-                        {formatEUR(s.price_minor)}
-                      </span>
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              {profile.services.length === 0 && (
-                <p className="py-6 text-center text-sm text-zinc-500">
-                  {t.noServices}
-                </p>
-              )}
-
-              {profile.plans.length > 0 && (
-                <section className="mt-6">
-                  <h3 className="mb-2.5 font-semibold">{t.plansTitle}</h3>
-                  <ul className="space-y-2.5">
-                    {profile.plans.map((p) => (
-                      <li
-                        key={p.id}
-                        className="rounded-[18px] border border-zinc-200 bg-zinc-50/60 px-4 py-3.5"
-                      >
-                        <div className="flex items-start justify-between gap-3">
-                          <div className="min-w-0">
-                            {p.badge && (
-                              <span className="mb-1 inline-block rounded-full bg-[var(--brand)] px-2.5 py-0.5 text-xs font-semibold text-[var(--brand-ink)]">
-                                {p.badge}
-                              </span>
-                            )}
-                            <p className="font-semibold text-zinc-900">{p.title}</p>
-                          </div>
-                          {p.price_minor !== null && (
-                            <p className="shrink-0 text-right font-semibold">
-                              {formatEUR(p.price_minor)}
-                              {p.price_suffix && (
-                                <span className="text-sm font-normal text-zinc-500">
-                                  {" "}
-                                  {p.price_suffix}
-                                </span>
-                              )}
-                            </p>
-                          )}
-                        </div>
-                        {p.description && (
-                          <p className="mt-1 text-sm text-zinc-600">{p.description}</p>
-                        )}
-                        {waNumber && (
-                          <a
-                            href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-                              t.waPlanMessage(p.title)
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-2 inline-block text-sm font-semibold text-[var(--brand-text)] underline"
-                          >
-                            {t.plansAsk}
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-
-              {profile.products.length > 0 && (
-                <section className="mt-6">
-                  <h3 className="mb-1 font-semibold">{t.productsTitle}</h3>
-                  <p className="mb-2.5 text-xs text-zinc-500">{t.productsHint}</p>
-                  <ul className="grid gap-2.5 sm:grid-cols-2">
-                    {profile.products.map((p) => (
-                      <li
-                        key={p.id}
-                        className="rounded-[18px] border border-zinc-200 px-4 py-3"
-                      >
-                        <div className="flex items-center gap-3">
-                          {p.image_path && (
-                            <Image
-                              src={mediaUrl(p.image_path)!}
-                              alt=""
-                              width={48}
-                              height={48}
-                              className="size-12 shrink-0 rounded-xl object-cover"
-                            />
-                          )}
-                          <span className="min-w-0 flex-1">
-                            <span className="block font-medium text-zinc-900">
-                              {p.name}
-                            </span>
-                            {p.description && (
-                              <span className="block text-sm text-zinc-500">
-                                {p.description}
-                              </span>
-                            )}
-                          </span>
-                          <span className="shrink-0 rounded-full bg-zinc-100 px-3 py-1.5 text-sm font-semibold">
-                            {formatEUR(p.price_minor)}
-                          </span>
-                        </div>
-                        {waNumber && (
-                          <a
-                            href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-                              t.waProductMessage(p.name)
-                            )}`}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            className="mt-2 inline-block text-sm font-semibold text-[var(--brand-text)] underline"
-                          >
-                            {t.plansAsk}
-                          </a>
-                        )}
-                      </li>
-                    ))}
-                  </ul>
-                </section>
-              )}
-            </StepShell>
+            <Catalog
+              profile={profile}
+              onPickService={(s) => {
+                setService(s);
+                resetDateSelection();
+                setStep(profile.professionals.length > 1 ? "professional" : "datetime");
+                if (profile.professionals.length === 1) setProfessionalId(profile.professionals[0].id);
+              }}
+            />
           )}
 
           {step === "professional" && service && (
             <StepShell
-              title={t.chooseWho(profile.professional_label)}
-              backLabel={t.backAria}
+              title={tr(`Scegli il professionista`, `Choose a professional`)}
               onBack={() => setStep("service")}
             >
               <ul className="space-y-2">
                 <li>
                   <ChoiceButton
-                    label={t.anyAvailable}
-                    sublabel={t.moreSlots}
+                    label={tr("Chiunque sia libero", "Anyone available")}
+                    sublabel={tr("Più orari liberi", "More free times")}
                     onClick={() => {
                       setProfessionalId(null);
                       resetDateSelection();
@@ -692,8 +324,7 @@ export function BookingFlow({
 
           {step === "datetime" && service && (
             <StepShell
-              title={t.chooseDateTime}
-              backLabel={t.backAria}
+              title={tr("Scegli giorno e orario", "Choose date and time")}
               onBack={() =>
                 setStep(profile.professionals.length > 1 ? "professional" : "service")
               }
@@ -707,10 +338,10 @@ export function BookingFlow({
                       setDateISO(d.dateISO);
                       loadSlots(d.dateISO);
                     }}
-                    className={`flex w-14 shrink-0 flex-col items-center rounded-[18px] border py-2.5 text-sm transition-all sm:w-16 ${
+                    className={`flex w-14 shrink-0 flex-col items-center rounded-2xl border py-2.5 text-sm transition-all sm:w-16 ${
                       dateISO === d.dateISO
-                        ? "border-transparent bg-[var(--brand)] text-[var(--brand-ink)] shadow-md"
-                        : "border-zinc-200 bg-card text-zinc-700 hover:border-[var(--brand)]"
+                        ? "border-transparent bg-[var(--brand-ink)] text-white shadow-md"
+                        : "border-zinc-200 bg-white text-zinc-700 hover:border-[var(--brand-ink)]"
                     }`}
                   >
                     <span className="capitalize">{d.weekdayLabel.replace(".", "")}</span>
@@ -721,17 +352,17 @@ export function BookingFlow({
 
               {!dateISO && (
                 <p className="py-6 text-center text-sm text-zinc-500">
-                  {t.selectDay}
+                  {tr("Scegli un giorno per vedere gli orari.", "Pick a day to see the times.")}
                 </p>
               )}
               {dateISO && slotsLoading && (
                 <p className="py-6 text-center text-sm text-zinc-500">
-                  {t.searching}
+                  {tr("Cerco gli orari…", "Looking for times…")}
                 </p>
               )}
               {dateISO && !slotsLoading && slots && timeOptions.length === 0 && (
                 <p className="py-6 text-center text-sm text-zinc-500">
-                  {t.noSlots}
+                  {tr("Nessun orario libero in questo giorno. Prova un'altra data.", "No free times on this day. Try another date.")}
                 </p>
               )}
               {dateISO && !slotsLoading && timeOptions.length > 0 && (
@@ -744,7 +375,7 @@ export function BookingFlow({
                         setSelectedSlot(slot);
                         setStep("details");
                       }}
-                      className="rounded-xl border border-zinc-200 py-2.5 text-sm font-medium transition-all hover:-translate-y-0.5 hover:border-[var(--brand)] hover:text-[var(--brand-text)] hover:shadow-sm"
+                      className="rounded-xl border border-zinc-200 py-2.5 text-sm font-medium transition-all hover:-translate-y-0.5 hover:border-[var(--brand-ink)] hover:text-[var(--brand-ink)] hover:shadow-sm"
                     >
                       {formatTimeInTz(slot.starts_at, profile.timezone)}
                     </button>
@@ -755,20 +386,11 @@ export function BookingFlow({
           )}
 
           {step === "details" && service && selectedSlot && (
-            <StepShell
-              title={t.yourDetails}
-              backLabel={t.backAria}
-              onBack={() => setStep("datetime")}
-            >
+            <StepShell title={tr("I tuoi dati", "Your details")} onBack={() => setStep("datetime")}>
               <Summary
                 serviceName={service.name}
-                when={formatDateTimeInTz(
-                  selectedSlot.starts_at,
-                  profile.timezone,
-                  lang
-                )}
+                when={formatDateTimeInTz(selectedSlot.starts_at, profile.timezone, tr.lang)}
                 priceMinor={service.price_minor}
-                t={t}
               />
               <form
                 className="mt-4 space-y-3"
@@ -778,22 +400,20 @@ export function BookingFlow({
                 }}
               >
                 <label className="block">
-                  <span className="mb-1 block text-sm font-medium">
-                    {t.nameLabel}
-                  </span>
+                  <span className="mb-1 block text-sm font-medium">{tr("Nome", "Name")}</span>
                   <input
                     required
                     minLength={2}
                     maxLength={80}
                     value={name}
                     onChange={(e) => setName(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-[var(--brand)] hover:border-zinc-300"
-                    placeholder={t.namePh}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-[var(--brand-ink)]"
+                    placeholder={tr("Il tuo nome", "Your name")}
                   />
                 </label>
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium">
-                    {t.phoneLabel}
+                    {tr("WhatsApp / cellulare", "WhatsApp / mobile")}
                   </span>
                   <input
                     required
@@ -801,28 +421,28 @@ export function BookingFlow({
                     inputMode="tel"
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-[var(--brand)] hover:border-zinc-300"
-                    placeholder={t.phonePh}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-[var(--brand-ink)]"
+                    placeholder="333 123 4567"
                   />
                 </label>
 
                 <label className="block">
                   <span className="mb-1 block text-sm font-medium">
-                    {t.emailLabel}{" "}
-                    <span className="text-zinc-400">{t.emailOpt}</span>
+                    {tr("E-mail", "E-mail")} <span className="text-zinc-400">{tr("(facoltativa)", "(optional)")}</span>
                   </span>
                   <input
                     type="email"
                     maxLength={120}
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-[var(--brand)] hover:border-zinc-300"
-                    placeholder={t.emailPh}
+                    className="w-full rounded-lg border border-zinc-300 px-3 py-2 outline-none focus:border-[var(--brand-ink)]"
+                    placeholder={tr("Per ricevere il promemoria", "To get a reminder")}
                   />
                 </label>
 
                 <p className="rounded-xl bg-zinc-50 px-3 py-2.5 text-sm text-zinc-600">
-                  {t.payOnSite}
+                  {tr("Prenotazione confermata subito. Paghi", "Booking confirmed instantly. You pay")}{" "}
+                  <strong>{tr("sul posto", "on site")}</strong>{tr(", in contanti o con carta.", ", in cash or by card.")}
                 </p>
 
                 {error && (
@@ -834,9 +454,9 @@ export function BookingFlow({
                 <button
                   type="submit"
                   disabled={submitting}
-                  className="w-full rounded-xl bg-[var(--brand)] py-3 font-semibold text-[var(--brand-ink)] disabled:opacity-60"
+                  className="w-full rounded-xl bg-[var(--brand-ink)] py-3 font-semibold text-white disabled:opacity-60"
                 >
-                  {submitting ? t.bookingCta : t.bookCta}
+                  {submitting ? tr("Prenotazione in corso…", "Booking…") : tr("Prenota questo orario", "Book this time")}
                 </button>
               </form>
             </StepShell>
@@ -844,53 +464,51 @@ export function BookingFlow({
 
           {step === "done" && service && result && (
             <div className="py-2 text-center">
-              <span className="mx-auto grid size-16 place-items-center rounded-full bg-[var(--green-bg)] text-[var(--green)] ring-8 ring-[var(--green-bg)]/50">
-                <IconCheckCircle size={34} />
-              </span>
-              <h2 className="mt-2 text-lg font-bold">{t.bookedTitle}</h2>
+              <p className="text-3xl">✅</p>
+              <h2 className="mt-2 text-lg font-bold">{tr("Prenotazione confermata!", "Booking confirmed!")}</h2>
               <p className="mt-1 text-sm text-zinc-600">
                 {service.name} ·{" "}
-                {formatDateTimeInTz(result.starts_at, profile.timezone, lang)}
+                {formatDateTimeInTz(result.starts_at, profile.timezone, tr.lang)}
               </p>
 
               <div className="mt-4 rounded-xl bg-zinc-50 p-4 text-left text-sm">
-                <p className="font-semibold">
-                  {t.totalLabel} {formatEUR(result.service_price_minor)}
+                {result.service_price_minor != null && (
+                  <p className="font-semibold">
+                    {tr("Totale:", "Total:")} {formatEUR(result.service_price_minor)}
+                  </p>
+                )}
+                <p className={result.service_price_minor != null ? "mt-1 text-zinc-600" : "text-zinc-600"}>
+                  {tr("Paghi sul posto, direttamente all'attività: contanti o carta.", "You pay on site, directly to the business: cash or card.")}
                 </p>
-                <p className="mt-1 text-zinc-600">{t.bookedHint}</p>
               </div>
 
-              {waNumber && (
+              {profile.whatsapp && (
                 <a
-                  href={`https://wa.me/${waNumber}?text=${encodeURIComponent(
-                    t.waMessage({
-                      name,
-                      service: service.name,
-                      when: formatDateTimeInTz(
-                        result.starts_at,
-                        profile.timezone,
-                        lang
-                      ),
-                    })
-                  )}`}
+                  href={whatsappUrl(
+                    profile.whatsapp,
+                    tr(
+                      `Ciao! Sono ${name}. Ho appena prenotato ${service.name} per ${formatDateTimeInTz(result.starts_at, profile.timezone, tr.lang)}.`,
+                      `Hi! I'm ${name}. I've just booked ${service.name} for ${formatDateTimeInTz(result.starts_at, profile.timezone, tr.lang)}.`
+                    )
+                  )}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="mt-4 block w-full rounded-xl bg-[#25D366] py-3 font-semibold text-white"
                 >
-                  {t.waContact}
+                  {tr("Avvisa su WhatsApp", "Let them know on WhatsApp")}
                 </a>
               )}
 
               {result.cancel_token && (
                 <p className="mt-4 text-xs text-zinc-400">
-                  {t.unexpected}{" "}
+                  {tr("Un imprevisto?", "Change of plans?")}{" "}
                   <a
                     href={`/annulla/${result.appointment_id}?t=${result.cancel_token}`}
                     className="underline"
                   >
-                    {t.cancelThis}
+                    {tr("Annulla questa prenotazione", "Cancel this booking")}
                   </a>{" "}
-                  {t.upTo2h}
+                  {tr("(fino a 2 ore prima).", "(up to 2 hours before).")}
                 </p>
               )}
             </div>
@@ -898,24 +516,275 @@ export function BookingFlow({
         </div>
 
         <p className="mt-6 text-center text-xs text-zinc-400">
-          {t.poweredBy}
+          {tr("Prenotazioni con Agenda Easy", "Bookings by Agenda Easy")}
         </p>
       </main>
     </div>
   );
 }
 
+type Section = "servicos" | "planos" | "produtos";
+/** Quantos itens aparecem antes de "Ver todos": a página cabe na tela. */
+const VISIBLE = 6;
+
+/**
+ * Vitrine do negócio em abas: um toque troca entre serviços, planos e produtos,
+ * sem uma página comprida. Só aparecem as abas que têm algo cadastrado.
+ */
+function Catalog({
+  profile,
+  onPickService,
+}: {
+  profile: PublicBusinessProfile;
+  onPickService: (service: PublicService) => void;
+}) {
+  const tr = useT();
+  const { services, plans, products, whatsapp } = profile;
+  const tabs = [
+    { key: "servicos" as const, label: tr("Servizi", "Services"), count: services.length, Icon: IconScissors },
+    { key: "planos" as const, label: tr("Piani", "Plans"), count: plans.length, Icon: IconTicket },
+    { key: "produtos" as const, label: tr("Prodotti", "Products"), count: products.length, Icon: IconBag },
+  ].filter((t) => t.key === "servicos" || t.count > 0);
+  const [section, setSection] = useState<Section>("servicos");
+
+  function onKeyDown(e: React.KeyboardEvent) {
+    const step = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!step) return;
+    e.preventDefault();
+    const next = tabs[(tabs.findIndex((t) => t.key === section) + step + tabs.length) % tabs.length].key;
+    setSection(next);
+    document.getElementById(`aba-${next}`)?.focus();
+  }
+
+  return (
+    <div>
+      {tabs.length > 1 && (
+        <div role="tablist" aria-label={tr("Cosa cerchi?", "What are you looking for?")} onKeyDown={onKeyDown} className="mb-5 flex gap-1 rounded-2xl bg-zinc-100 p-1">
+          {tabs.map(({ key, label, Icon }) => (
+            <button
+              key={key}
+              id={`aba-${key}`}
+              type="button"
+              role="tab"
+              aria-selected={section === key}
+              aria-controls="vitrine"
+              tabIndex={section === key ? 0 : -1}
+              onClick={() => setSection(key)}
+              className={`flex min-h-12 flex-1 items-center justify-center gap-1.5 rounded-xl px-1 text-sm font-semibold transition-colors ${
+                section === key ? "bg-[var(--brand-ink)] text-white shadow-md" : "text-zinc-600 hover:text-zinc-900"
+              }`}
+            >
+              <Icon size={18} className="hidden min-[360px]:block" />
+              {label}
+            </button>
+          ))}
+        </div>
+      )}
+
+      <div
+        id="vitrine"
+        role={tabs.length > 1 ? "tabpanel" : undefined}
+        aria-labelledby={tabs.length > 1 ? `aba-${section}` : undefined}
+      >
+        {section === "servicos" && <ServiceList services={services} onPick={onPickService} />}
+        {section === "planos" && <PlanList plans={plans} whatsapp={whatsapp} businessName={profile.name} />}
+        {section === "produtos" && <ProductList products={products} whatsapp={whatsapp} />}
+      </div>
+    </div>
+  );
+}
+
+function SectionTitle({ title, hint }: { title: string; hint: string }) {
+  return (
+    <div className="mb-3">
+      <h2 className="text-lg font-bold">{title}</h2>
+      <p className="text-sm text-zinc-500">{hint}</p>
+    </div>
+  );
+}
+
+/** Mostra os primeiros itens e um botão para abrir o resto. */
+function useCollapsed<T>(items: T[]) {
+  const tr = useT();
+  const [all, setAll] = useState(false);
+  return {
+    visible: all ? items : items.slice(0, VISIBLE),
+    toggle:
+      items.length > VISIBLE ? (
+        <button
+          type="button"
+          onClick={() => setAll((v) => !v)}
+          aria-expanded={all}
+          className="mt-3 min-h-11 w-full rounded-xl bg-[var(--brand)]/10 text-sm font-semibold text-[var(--brand-ink)]"
+        >
+          {all ? tr("Mostra meno", "Show less") : tr(`Vedi tutti (${items.length})`, `See all (${items.length})`)}
+        </button>
+      ) : null,
+  };
+}
+
+function ServiceList({ services, onPick }: { services: PublicService[]; onPick: (s: PublicService) => void }) {
+  const tr = useT();
+  const [query, setQuery] = useState("");
+  const q = query.trim().toLowerCase();
+  const { visible, toggle } = useCollapsed(services);
+  const list = q ? services.filter((s) => `${s.name} ${s.description ?? ""}`.toLowerCase().includes(q)) : visible;
+
+  if (services.length === 0) {
+    return <p className="py-6 text-center text-sm text-zinc-500">{tr("Nessun servizio disponibile al momento.", "No services available right now.")}</p>;
+  }
+  return (
+    <>
+      <SectionTitle title={tr("Scegli il servizio", "Choose a service")} hint={tr("Tocca per vedere gli orari liberi.", "Tap to see free times.")} />
+      {services.length > VISIBLE + 2 && (
+        <input
+          type="search"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          aria-label={tr("Cerca un servizio", "Search services")}
+          placeholder={tr("Cerca un servizio…", "Search services…")}
+          className="mb-3 min-h-11 w-full rounded-xl border border-zinc-200 px-4 outline-none focus:border-[var(--brand-ink)]"
+        />
+      )}
+      <ul className="divide-y divide-zinc-200 overflow-hidden rounded-2xl border border-zinc-200">
+        {list.map((s) => (
+          <li key={s.id}>
+            <button type="button" onClick={() => onPick(s)} className="flex min-h-16 w-full items-center gap-3 px-3 py-2.5 text-left transition-colors hover:bg-zinc-50 sm:px-4">
+              {s.image_path ? (
+                <Image src={mediaUrl(s.image_path)!} alt="" width={48} height={48} className="size-12 shrink-0 rounded-xl object-cover" />
+              ) : (
+                <span className="grid size-12 shrink-0 place-items-center rounded-xl bg-[var(--brand)]/10 text-[var(--brand-ink)]">
+                  <IconScissors size={22} />
+                </span>
+              )}
+              <span className="min-w-0 flex-1">
+                <span className="block font-semibold break-words">{s.name}</span>
+                <span className="line-clamp-2 text-[13px] text-zinc-500">
+                  {s.duration_minutes} min{s.description ? ` · ${s.description}` : ""}
+                </span>
+              </span>
+              {s.price_minor != null && <span className="shrink-0 font-bold tabular-nums">{formatEUR(s.price_minor)}</span>}
+              <IconChevronRight size={18} className="shrink-0 text-[var(--brand-ink)]" />
+            </button>
+          </li>
+        ))}
+      </ul>
+      {q && list.length === 0 && <p className="py-6 text-center text-sm text-zinc-500">{tr("Nessun servizio con questo nome.", "No service with that name.")}</p>}
+      {!q && toggle}
+    </>
+  );
+}
+
+
+/** Planos e promoções: a linha mostra nome e preço; o toque abre os detalhes. */
+function PlanList({ plans, whatsapp, businessName }: { plans: PublicPlan[]; whatsapp: string | null; businessName: string }) {
+  const tr = useT();
+  const { visible, toggle } = useCollapsed(plans);
+  return (
+    <>
+      <SectionTitle title={tr("Piani e promozioni", "Plans and promotions")} hint={tr("Tocca un piano per vedere cosa include.", "Tap a plan to see what's included.")} />
+      <ul className="space-y-2.5">
+        {visible.map((p, i) => (
+          <li key={p.id}>
+            <details name="planos" open={i === 0} className="group rounded-2xl border border-zinc-200 open:border-[var(--brand-ink)]">
+              <summary className="flex min-h-16 list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+                <span className="min-w-0 flex-1">
+                  <span className="flex flex-wrap items-center gap-x-2 gap-y-1">
+                    <span className="font-semibold break-words">{p.name}</span>
+                    {p.badge && <span className="rounded-full bg-[var(--brand-ink)] px-2 py-0.5 text-[11px] font-semibold text-white">{p.badge}</span>}
+                  </span>
+                  {p.price_minor !== null && (
+                    <span className="mt-0.5 block font-bold tabular-nums">
+                      {formatEUR(p.price_minor)}
+                      {p.price_suffix && <span className="text-sm font-normal text-zinc-500"> {p.price_suffix}</span>}
+                    </span>
+                  )}
+                </span>
+                <IconChevronDown size={20} className="shrink-0 text-[var(--brand-ink)] transition-transform group-open:rotate-180" />
+              </summary>
+              <div className="border-t border-zinc-200 px-4 py-3.5">
+                {p.description && <p className="text-sm text-zinc-600">{p.description}</p>}
+                {p.features.length > 0 && (
+                  <ul className="mt-2 space-y-1.5 text-sm text-zinc-700">
+                    {p.features.map((f) => (
+                      <li key={f} className="flex items-start gap-2">
+                        <IconCheck size={16} className="mt-0.5 shrink-0 text-[var(--brand-ink)]" />
+                        <span className="min-w-0 break-words">{f}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {whatsapp ? (
+                  <a
+                    href={whatsappUrl(whatsapp, tr(`Ciao! Mi interessa il piano "${p.name}" di ${businessName}.`, `Hi! I'm interested in the "${p.name}" plan at ${businessName}.`))}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="mt-3.5 flex min-h-11 items-center justify-center rounded-xl bg-[var(--brand-ink)] px-4 text-sm font-semibold text-white"
+                  >
+                    {tr("Voglio questo piano", "I want this plan")}
+                  </a>
+                ) : (
+                  <p className="mt-3 text-sm text-zinc-500">{tr("Contatta l'attività per attivarlo.", "Contact the business to get it.")}</p>
+                )}
+              </div>
+            </details>
+          </li>
+        ))}
+      </ul>
+      {toggle}
+    </>
+  );
+}
+
+/** Produtos à venda no local, em grade. */
+function ProductList({ products, whatsapp }: { products: PublicProduct[]; whatsapp: string | null }) {
+  const tr = useT();
+  const { visible, toggle } = useCollapsed(products);
+  return (
+    <>
+      <SectionTitle title={tr("Prodotti", "Products")} hint={whatsapp ? tr("Ordina su WhatsApp e ritira sul posto.", "Order on WhatsApp and pick up on site.") : tr("In vendita sul posto.", "On sale on site.")} />
+      <ul className="grid grid-cols-2 gap-2.5 sm:grid-cols-3">
+        {visible.map((p) => (
+          <li key={p.id} className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200">
+            {p.image_path ? (
+              <Image src={mediaUrl(p.image_path)!} alt="" width={240} height={240} className="aspect-square w-full object-cover" />
+            ) : (
+              <span className="grid aspect-square w-full place-items-center bg-[var(--brand)]/10 text-[var(--brand-ink)]"><IconBag size={34} /></span>
+            )}
+            <div className="flex flex-1 flex-col p-3">
+              <p className="text-sm font-semibold break-words">{p.name}</p>
+              {p.description && <p className="line-clamp-2 text-xs text-zinc-500">{p.description}</p>}
+              <p className="mt-1 font-bold tabular-nums">{formatEUR(p.price_minor)}</p>
+              {whatsapp && (
+                <a
+                  href={whatsappUrl(whatsapp, tr(`Ciao! Vorrei il prodotto "${p.name}" (${formatEUR(p.price_minor)}).`, `Hi! I'd like the product "${p.name}" (${formatEUR(p.price_minor)}).`))}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  aria-label={tr(`Ordina ${p.name} su WhatsApp`, `Order ${p.name} on WhatsApp`)}
+                  className="mt-auto flex min-h-11 items-center justify-center rounded-xl border border-[var(--brand-ink)] px-2 text-[13px] font-semibold text-[var(--brand-ink)] transition-colors hover:bg-[var(--brand-ink)] hover:text-white"
+                >
+                  {tr("Ordina", "Order")}
+                </a>
+              )}
+            </div>
+          </li>
+        ))}
+      </ul>
+      {toggle}
+    </>
+  );
+}
+
 function StepShell({
   title,
   onBack,
-  backLabel = "Indietro",
   children,
 }: {
   title: string;
   onBack?: () => void;
-  backLabel?: string;
   children: React.ReactNode;
 }) {
+  const tr = useT();
   return (
     <div>
       <div className="mb-3 flex items-center gap-2">
@@ -923,7 +792,7 @@ function StepShell({
           <button
             type="button"
             onClick={onBack}
-            aria-label={backLabel}
+            aria-label={tr("Indietro", "Back")}
             className="rounded-lg px-2 py-1 text-zinc-500 hover:bg-zinc-100"
           >
             ←
@@ -951,7 +820,7 @@ function ChoiceButton({
     <button
       type="button"
       onClick={onClick}
-      className="flex w-full items-center gap-3 rounded-[18px] border border-zinc-200 px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[var(--brand)] hover:shadow-md"
+      className="flex w-full items-center gap-3 rounded-2xl border border-zinc-200 px-4 py-3.5 text-left transition-all hover:-translate-y-0.5 hover:border-[var(--brand-ink)] hover:shadow-md"
     >
       {imageUrl && (
         <Image
@@ -962,8 +831,8 @@ function ChoiceButton({
           className="size-11 shrink-0 rounded-full object-cover"
         />
       )}
-      <span>
-        <span className="block font-medium">{label}</span>
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium break-words">{label}</span>
         {sublabel && (
           <span className="block text-sm text-zinc-500">{sublabel}</span>
         )}
@@ -976,19 +845,23 @@ function Summary({
   serviceName,
   when,
   priceMinor,
-  t,
 }: {
   serviceName: string;
   when: string;
-  priceMinor: number;
-  t: BookingCopy;
+  priceMinor: number | null;
 }) {
+  const tr = useT();
   return (
     <div className="rounded-xl bg-zinc-50 p-3 text-sm">
       <p className="font-medium">{serviceName}</p>
       <p className="text-zinc-600">{when}</p>
       <p className="mt-1 text-zinc-600">
-        {t.totalLabel} <strong>{formatEUR(priceMinor)}</strong>
+        {priceMinor != null && (
+          <>
+            {tr("Totale:", "Total:")} <strong>{formatEUR(priceMinor)}</strong> ·{" "}
+          </>
+        )}
+        {tr("Pagamento sul posto", "Pay on site")}
       </p>
     </div>
   );

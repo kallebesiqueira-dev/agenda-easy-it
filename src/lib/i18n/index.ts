@@ -19,3 +19,33 @@ export function normalizeLang(value: string | undefined | null): Lang {
 export function intlLocale(lang: Lang): string {
   return lang === "en" ? "en-GB" : "it-IT";
 }
+
+/**
+ * Testo nelle due lingue, scritto dove si usa: tr("Salva", "Save").
+ * Server: `const tr = await getT()`. Client: `const tr = useT()`.
+ */
+export interface Tr {
+  (it: string, en: string): string;
+  lang: Lang;
+  /** Locale Intl (it-IT / en-GB). */
+  locale: string;
+}
+
+function make(lang: Lang): Tr {
+  const tr = ((it: string, en: string) => (lang === "en" ? en : it)) as Tr;
+  tr.lang = lang;
+  tr.locale = intlLocale(lang);
+  return tr;
+}
+
+const TR: Record<Lang, Tr> = { it: make("it"), en: make("en") };
+
+export function trFor(lang: Lang): Tr {
+  return TR[lang];
+}
+
+/** Elenchi e oggetti con testi: creati una volta per lingua, così non cambiano a ogni render. */
+export function perLang<T>(build: (tr: Tr) => T): (tr: Tr) => T {
+  const made: Partial<Record<Lang, T>> = {};
+  return (tr) => (made[tr.lang] ??= build(tr));
+}

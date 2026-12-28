@@ -1,16 +1,19 @@
 "use client";
 
 /**
- * Card della prenotazione nell'agenda del giorno. Riceve dati già formattati
- * dal server (stringhe pronte); qui solo interazione: completare, annullare,
- * non presentato.
+ * Card de agendamento na agenda do dia. Recebe dados já formatados do
+ * servidor (strings prontas); aqui só interação: concluir, cancelar,
+ * não compareceu.
  */
 
 import { useState, useTransition } from "react";
-import type { Lang } from "@/lib/i18n";
 import type { AppointmentStatus } from "@/types/database";
 import { IconCheck } from "@/components/icons";
-import { setAppointmentStatus } from "./actions";
+import { RescheduleForm, type TeamOption } from "./reschedule-form";
+import { reopenAppointment, setAppointmentStatus } from "./actions";
+import { whatsappUrl } from "@/lib/phone";
+import { useT } from "@/lib/i18n/use-lang";
+import { perLang, type Tr } from "@/lib/i18n";
 
 export interface AppointmentCardData {
   id: string;
@@ -21,71 +24,51 @@ export interface AppointmentCardData {
   professionalName: string;
   status: AppointmentStatus;
   priceLabel: string;
+  dateISO: string;
+  professionalId: string;
 }
 
+const STATUS_LABEL = perLang((tr: Tr): Record<AppointmentStatus, string> => ({
+  confirmed: tr("Confermato", "Confirmed"),
+  cancelled: tr("Annullato", "Cancelled"),
+  completed: tr("Concluso", "Completed"),
+  no_show: tr("Non si è presentato", "Didn't show up"),
+}));
+
 const STATUS_CLASSES: Record<AppointmentStatus, string> = {
-  confirmed: "bg-[var(--green-bg)] text-[var(--green)]",
-  cancelled: "bg-zinc-100 text-zinc-500",
-  completed: "bg-blue-50 text-blue-800",
-  no_show: "bg-red-50 text-red-700",
+  confirmed: "bg-[var(--tint-soft)] text-[var(--tint-deep)]",
+  cancelled: "bg-[var(--fill)] text-[var(--label-2)]",
+  completed: "bg-[var(--ok-bg)] text-[var(--ok)]",
+  no_show: "bg-[var(--bad-bg)] text-[var(--bad)]",
 };
 
 const STATUS_RAIL: Record<AppointmentStatus, string> = {
-  confirmed: "bg-[var(--green)]",
+  confirmed: "bg-[var(--accent)]",
   cancelled: "bg-zinc-300",
-  completed: "bg-blue-800/60",
-  no_show: "bg-red-500",
-};
-
-const COPY: Record<
-  Lang,
-  {
-    status: Record<AppointmentStatus, string>;
-    total: string;
-    cancel: string;
-    complete: string;
-    noShow: string;
-  }
-> = {
-  it: {
-    status: {
-      confirmed: "Confermata",
-      cancelled: "Annullata",
-      completed: "Completata",
-      no_show: "Non presentato",
-    },
-    total: "Totale",
-    cancel: "Annulla",
-    complete: "Completa",
-    noShow: "Non presentato",
-  },
-  en: {
-    status: {
-      confirmed: "Confirmed",
-      cancelled: "Cancelled",
-      completed: "Completed",
-      no_show: "No-show",
-    },
-    total: "Total",
-    cancel: "Cancel",
-    complete: "Complete",
-    noShow: "No-show",
-  },
+  completed: "bg-[var(--ok)]",
+  no_show: "bg-[var(--bad)]",
 };
 
 export function AppointmentCard({
   data,
-  lang,
+  canManage = false,
+  team,
+  expanded = false,
 }: {
   data: AppointmentCardData;
-  lang: Lang;
+  canManage?: boolean;
+  /** Para onde dá para remarcar; o funcionário só remarca para ele mesmo. */
+  team: TeamOption[];
+  /** Dentro da janela: botões sempre à vista, sem arrastar para o lado. */
+  expanded?: boolean;
 }) {
-  const t = COPY[lang];
+  const tr = useT();
+  const [rescheduling, setRescheduling] = useState(false);
   const [pending, startTransition] = useTransition();
   const [error, setError] = useState<string | null>(null);
 
   const badge = {
-    label: t.status[data.status],
+    label: STATUS_LABEL(tr)[data.status],
     className: STATUS_CLASSES[data.status],
   };
 
@@ -98,52 +81,53 @@ export function AppointmentCard({
   }
 
   const inactive = data.status === "cancelled" || data.status === "no_show";
+  const fade = inactive ? "opacity-55" : "";
 
   const [start, end] = data.timeRange.split(" – ");
 
   const actions = data.status === "confirmed"
     ? ([
-        ["completed", t.complete, "bg-[var(--green)]"],
-        ["no_show", t.noShow, "bg-[var(--orange)]"],
-        ["cancelled", t.cancel, "bg-[var(--red)]"],
+        ["completed", tr("Concludi", "Complete"), "bg-[var(--ok)]"],
+        ["no_show", tr("Non si è presentato", "Didn't show up"), "bg-[var(--warn)]"],
+        ["cancelled", tr("Annulla", "Cancel"), "bg-[var(--bad)]"],
       ] as const)
     : [];
 
   return (
-    <div aria-busy={pending} className={`ios-swipe sm:overflow-visible ${pending ? "animate-pulse" : ""}`}>
-      <div className={`flex w-full gap-4 bg-[var(--card)] px-4 py-3.5 ${inactive ? "opacity-55" : ""}`}>
-        <div className="w-14 shrink-0 text-right tabular-nums">
+    <div aria-busy={pending} className={`${expanded ? "" : "ios-swipe sm:overflow-visible"} ${pending ? "animate-pulse" : ""}`}>
+      <div className={`flex w-full gap-3 bg-[var(--card)] sm:gap-4 ${expanded ? "" : "px-3.5 py-3.5 sm:px-4"}`}>
+        <div className={`w-12 shrink-0 text-right tabular-nums sm:w-14 ${fade}`}>
           <p className="ios-headline">{start}</p>
           {end && <p className="ios-footnote text-[var(--label-2)]">{end}</p>}
         </div>
-        <span className={`w-[3px] shrink-0 rounded-full ${STATUS_RAIL[data.status]}`} aria-hidden />
+        <span className={`w-[3px] shrink-0 rounded-full ${STATUS_RAIL[data.status]} ${fade}`} aria-hidden />
 
         <div className="min-w-0 flex-1">
+          <div className={fade}>
           <div className="flex items-start justify-between gap-2">
-            <div className="min-w-0">
-              <p className="ios-headline truncate">{data.customerName}</p>
-              <p className="ios-subhead text-[var(--label-2)]">
-                {data.serviceName} · {data.professionalName}
-              </p>
-              {data.customerPhone && (
-                <a
-                  href={`https://wa.me/39${data.customerPhone}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="ios-footnote mt-0.5 inline-block text-[var(--tint)] tabular-nums"
-                >
-                  {data.customerPhone}
-                </a>
-              )}
-            </div>
-            <div className="shrink-0 text-right">
-              <span className={`ios-caption inline-block rounded-full px-2 py-0.5 font-semibold ${badge.className}`}>
-                {badge.label}
-              </span>
-              <p className="ios-subhead mt-1 font-semibold tabular-nums">{data.priceLabel}</p>
-            </div>
+            <p className="ios-headline min-w-0 break-words">{data.customerName}</p>
+            <p className="ios-subhead shrink-0 font-semibold tabular-nums">{data.priceLabel}</p>
           </div>
-          <span className="sr-only">{t.total}</span>
+          <p className="ios-subhead line-clamp-2 break-words text-[var(--label-2)]">
+            {data.serviceName} · {data.professionalName}
+          </p>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1">
+            <span className={`ios-caption inline-block rounded-full px-2 py-0.5 font-semibold ${badge.className}`}>
+              {badge.label}
+            </span>
+            {data.customerPhone && (
+              <a
+                href={whatsappUrl(data.customerPhone)}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="ios-footnote -my-1.5 inline-flex min-h-9 items-center text-[var(--tint)] tabular-nums"
+              >
+                {data.customerPhone}
+              </a>
+            )}
+          </div>
+          </div>
+          <span className="sr-only">{tr("Totale · pagamento sul posto", "Total · paid on site")}</span>
 
           {error && (
             <p role="alert" className="ios-footnote mt-2 rounded-[10px] bg-red-50 px-3 py-2 text-[var(--red)]">
@@ -151,8 +135,38 @@ export function AppointmentCard({
             </p>
           )}
 
-          {actions.length > 0 && (
-            <div className="mt-3 hidden flex-wrap gap-2 sm:flex">
+          {canManage && data.status !== "confirmed" && (
+            <div className="mt-3 flex flex-wrap gap-2">
+              <ActionButton disabled={pending} onClick={() => run(() => reopenAppointment(data.id))}>
+                {tr("Riapri appuntamento", "Reopen appointment")}
+              </ActionButton>
+            </div>
+          )}
+
+          {data.status === "confirmed" &&
+            (rescheduling ? (
+              <RescheduleForm
+                appointmentId={data.id}
+                customerName={data.customerName}
+                customerPhone={data.customerPhone}
+                dateISO={data.dateISO}
+                time={start}
+                professionalId={data.professionalId}
+                team={canManage ? team : []}
+                onClose={() => setRescheduling(false)}
+              />
+            ) : !expanded && (
+              <button
+                type="button"
+                onClick={() => setRescheduling(true)}
+                className="ios-subhead mt-2 min-h-9 font-semibold text-[var(--tint)] sm:hidden"
+              >
+                {tr("Sposta", "Reschedule")}
+              </button>
+            ))}
+
+          {actions.length > 0 && !rescheduling && (
+            <div className={`mt-3 flex-wrap gap-2 ${expanded ? "flex" : "hidden sm:flex"}`}>
               {actions.map(([status, label], i) => (
                 <ActionButton
                   key={status}
@@ -164,11 +178,12 @@ export function AppointmentCard({
                   {label}
                 </ActionButton>
               ))}
+              <ActionButton disabled={pending} onClick={() => setRescheduling(true)}>{tr("Sposta", "Reschedule")}</ActionButton>
             </div>
           )}
         </div>
       </div>
-      {actions.length > 0 && (
+      {!expanded && actions.length > 0 && !rescheduling && (
         <div className="flex sm:hidden">
           {actions.map(([status, label, bg]) => (
             <button

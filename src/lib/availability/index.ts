@@ -83,7 +83,7 @@ export function subtract(
  *
  *   minLeadMinutes — antecedência mínima para reservar (contada de "agora").
  *     • 0 permite reservar um slot que começa em 2 minutos — o dono pode nem
- *       ver a notificação.
+ *       ver a notificação antes do cliente chegar.
  *     • Muito alto (ex.: 24h) mata o caso "encaixe de última hora", que é
  *       receita real para barbearia.
  *

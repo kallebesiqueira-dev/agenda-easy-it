@@ -20,6 +20,7 @@ const nextConfig: NextConfig = {
   // impostato in produzione.
   distDir: process.env.NEXT_DIST_DIR || ".next",
   images: {
+    qualities: [75, 90],
     // AVIF/WebP + srcset responsive generati da Vercel (Android/iOS scaricano
     // versioni piccole invece dei PNG originali)
     formats: ["image/avif", "image/webp"],

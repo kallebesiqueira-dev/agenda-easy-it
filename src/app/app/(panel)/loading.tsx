@@ -1,10 +1,10 @@
 /** Skeleton con shimmer mentre la pagina del pannello carica. */
-import { getLang } from "@/lib/i18n/server";
+import { getT } from "@/lib/i18n/server";
 
 export default async function Loading() {
-  const lang = await getLang();
+  const tr = await getT();
   return (
-    <div aria-busy="true" aria-label={lang === "en" ? "Loading" : "Caricamento"} className="space-y-6">
+    <div aria-busy="true" aria-label={tr("Caricamento", "Loading")} className="space-y-6">
       <div className="ui-skeleton h-10 w-56" />
       <div className="ios-group">
         {Array.from({ length: 5 }).map((_, i) => (

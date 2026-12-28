@@ -1,48 +1,28 @@
-/** Etichette condivise (it/en) tra onboarding, pannello e pagina pubblica. */
+/** Etichette condivise tra onboarding, pannello e pagina pubblica. */
 
-import type { Lang } from "@/lib/i18n";
 import type { BusinessType, Weekday } from "@/types/database";
+import type { Tr } from "@/lib/i18n";
 
-export function businessTypeOptions(
-  lang: Lang
-): { value: BusinessType; label: string }[] {
-  return lang === "en"
-    ? [
-        { value: "barbershop", label: "Barbershop" },
-        { value: "hair_salon", label: "Hair salon" },
-        { value: "beauty", label: "Beauty / aesthetics" },
-        { value: "other", label: "Other" },
-      ]
-    : [
-        { value: "barbershop", label: "Barberia" },
-        { value: "hair_salon", label: "Parrucchiere" },
-        { value: "beauty", label: "Estetica / bellezza" },
-        { value: "other", label: "Altro" },
-      ];
+export function businessTypeOptions(tr: Tr): { value: BusinessType; label: string }[] {
+  return [
+    { value: "barbershop", label: tr("Barbiere", "Barbershop") },
+    { value: "hair_salon", label: tr("Parrucchiere", "Hair salon") },
+    { value: "beauty", label: tr("Estetica / bellezza", "Beauty") },
+    { value: "other", label: tr("Altro", "Other") },
+  ];
 }
 
-const WEEKDAY_IT: Record<Weekday, string> = {
-  0: "Domenica",
-  1: "Lunedì",
-  2: "Martedì",
-  3: "Mercoledì",
-  4: "Giovedì",
-  5: "Venerdì",
-  6: "Sabato",
-};
-
-const WEEKDAY_EN: Record<Weekday, string> = {
-  0: "Sunday",
-  1: "Monday",
-  2: "Tuesday",
-  3: "Wednesday",
-  4: "Thursday",
-  5: "Friday",
-  6: "Saturday",
-};
-
-export function weekdayNames(lang: Lang): Record<Weekday, string> {
-  return lang === "en" ? WEEKDAY_EN : WEEKDAY_IT;
+export function weekdayNames(tr: Tr): Record<Weekday, string> {
+  return {
+    0: tr("Domenica", "Sunday"),
+    1: tr("Lunedì", "Monday"),
+    2: tr("Martedì", "Tuesday"),
+    3: tr("Mercoledì", "Wednesday"),
+    4: tr("Giovedì", "Thursday"),
+    5: tr("Venerdì", "Friday"),
+    6: tr("Sabato", "Saturday"),
+  };
 }
 
-export const WEEKDAYS: Weekday[] = [0, 1, 2, 3, 4, 5, 6];
+/** In Italia la settimana comincia di lunedì. */
+export const WEEKDAYS: Weekday[] = [1, 2, 3, 4, 5, 6, 0];

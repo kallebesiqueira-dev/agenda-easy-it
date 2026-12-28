@@ -58,8 +58,13 @@ const SERVICES = {
   cut: "d2222222-2222-4222-8222-222222222201",
   colour: "d2222222-2222-4222-8222-222222222202",
   nails: "d2222222-2222-4222-8222-222222222203",
-  oil: "d2222222-2222-4222-8222-222222222204",
 };
+const PRODUCTS = {
+  oil: "d2222222-2222-4222-8222-222222222204",
+  shampoo: "d2222222-2222-4222-8222-222222222205",
+};
+const MEMBERSHIP_PLAN = "d5555555-5555-4555-8555-555555555501";
+const MEMBERSHIP = "d6666666-6666-4666-8666-666666666601";
 const PROS = {
   anna: "d3333333-3333-4333-8333-333333333301",
   giulia: "d3333333-3333-4333-8333-333333333302",
@@ -199,6 +204,17 @@ must(
 
 // Reset dei dati di esempio. Le tabelle figlie vanno prima.
 for (const table of [
+  "membership_messages",
+  "membership_usage",
+  "membership_payments",
+  "client_memberships",
+  "membership_plans",
+  "cashback_redemptions",
+  "cashback_credits",
+  "product_stock_movements",
+  "product_sales",
+  "products",
+  "time_off",
   "payments",
   "appointments",
   "customers",
@@ -245,19 +261,19 @@ must(
         currency: "EUR",
         duration_minutes: 45,
       },
-      {
-        id: SERVICES.oil,
-        business_id: BID,
-        item_type: "product",
-        name: "Olio capelli",
-        description: "Flacone da 50 ml, in vetrina.",
-        price_minor: 1800,
-        currency: "EUR",
-        duration_minutes: 5,
-      },
     ])
   ).error,
   "services",
+);
+
+must(
+  (
+    await supabase.from("products").insert([
+      { id: PRODUCTS.oil, business_id: BID, name: "Olio capelli", description: "Flacone da 50 ml.", price_minor: 1800, track_stock: true, stock: 8, min_stock: 3 },
+      { id: PRODUCTS.shampoo, business_id: BID, name: "Shampoo delicato", description: "Per lavaggi frequenti, 250 ml.", price_minor: 1400, track_stock: true, stock: 2, min_stock: 3, sort_order: 1 },
+    ])
+  ).error,
+  "products",
 );
 
 must(
@@ -270,6 +286,7 @@ must(
         price_minor: 3900,
         price_suffix: "/mese",
         badge: "Più scelto",
+        features: ["1 taglio al mese", "Piega compresa", "Precedenza in agenda"],
         sort_order: 0,
       },
       {
@@ -277,6 +294,7 @@ must(
         title: "Porta un'amica",
         description: "Martedì e mercoledì, −10% sul colore se venite in due.",
         price_suffix: "−10%",
+        features: [],
         badge: "Promo",
         sort_order: 1,
       },
@@ -375,6 +393,57 @@ const bookings = [
 ].map((row) => ({ ...row, business_id: BID, lang: "it" }));
 
 must((await supabase.from("appointments").insert(bookings)).error, "appointments");
+
+must(
+  (
+    await supabase.from("membership_plans").insert({
+      id: MEMBERSHIP_PLAN,
+      business_id: BID,
+      name: "Piega ogni settimana",
+      description: "Quattro pieghe al mese.",
+      price_minor: 5900,
+      period_months: 1,
+      included_services: 4,
+      benefits: ["4 pieghe al mese", "10% sui prodotti"],
+    })
+  ).error,
+  "membership plans",
+);
+
+must(
+  (
+    await supabase.from("client_memberships").insert({
+      id: MEMBERSHIP,
+      business_id: BID,
+      customer_id: CUSTOMERS.giulia,
+      plan_id: MEMBERSHIP_PLAN,
+      price_minor: 5900,
+      period_months: 1,
+      included_services: 4,
+      started_at: addDays(today, -20),
+      next_due_date: addDays(today, 10),
+      recorded_by: userId,
+    })
+  ).error,
+  "memberships",
+);
+
+must(
+  (
+    await supabase.from("membership_payments").insert({
+      business_id: BID,
+      membership_id: MEMBERSHIP,
+      due_date: addDays(today, -20),
+      amount_due_minor: 5900,
+      amount_paid_minor: 5900,
+      paid_at: slot(-20, "10:00", 0).starts_at,
+      method: "carta",
+      status: "paid",
+      recorded_by: userId,
+    })
+  ).error,
+  "membership payments",
+);
 
 console.log(`Demo pronta: ${email}`);
 console.log("Attività: Studio Anna · /studio-anna · comped, senza scadenza.");

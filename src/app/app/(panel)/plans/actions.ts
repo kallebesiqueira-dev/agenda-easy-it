@@ -1,24 +1,26 @@
 "use server";
 
 /**
- * CRUD dei piani/promozioni. A differenza dei servizi, i piani non sono
- * referenziati dalle prenotazioni: l'eliminazione è consentita.
+ * CRUD de planos e promoções. São cards informativos da página pública
+ * (sem cobrança automática) — o fechamento acontece pelo WhatsApp/no local,
+ * então exclusão definitiva é permitida.
  */
 
 import { revalidatePath } from "next/cache";
-import { actionMessages, zodError } from "@/lib/i18n/messages";
-import { getLang } from "@/lib/i18n/server";
 import { getCurrentBusiness } from "@/lib/panel/current-business";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import { planInputSchema, uuidSchema } from "@/lib/validation";
+import { getT } from "@/lib/i18n/server";
+import { zodError } from "@/lib/i18n/messages";
 
 export interface SavePlanInput {
   id?: string;
-  title: string;
+  name: string;
   description: string | null;
   price_minor: number | null;
   price_suffix: string | null;
   badge: string | null;
+  features: string[];
   active: boolean;
   sort_order: number;
 }
@@ -26,48 +28,48 @@ export interface SavePlanInput {
 export async function savePlan(
   input: SavePlanInput
 ): Promise<{ error?: string }> {
-  const lang = await getLang();
-  const t = actionMessages(lang);
+  const tr = await getT();
   const parsed = planInputSchema
     .extend({ id: uuidSchema.optional() })
     .safeParse(input);
   if (!parsed.success) {
-    return { error: zodError(parsed.error.issues[0]?.message, lang, t.invalidData) };
+    return { error: zodError(parsed.error, tr) };
   }
 
   const ctx = await getCurrentBusiness();
-  if (!ctx) return { error: t.sessionExpired };
+  if (!ctx) return { error: tr("Sessione scaduta.", "Session expired.") };
 
   const supabase = await createSupabaseServerClient();
-  const { id, ...fields } = parsed.data;
+  const { id, name, ...fields } = parsed.data;
+  const row = { ...fields, title: name }; // nel database la colonna è "title"
 
   const { error } = id
     ? await supabase
         .from("plans")
-        .update(fields)
+        .update(row)
         .eq("id", id)
         .eq("business_id", ctx.business.id)
     : await supabase
         .from("plans")
-        .insert({ ...fields, business_id: ctx.business.id });
+        .insert({ ...row, business_id: ctx.business.id });
 
   if (error) {
     console.error("savePlan error", error);
-    return { error: t.saveFailed };
+    return { error: tr("Salvataggio non riuscito. Riprova.", "Couldn't save. Please try again.") };
   }
 
   revalidatePath("/app/plans");
+  revalidatePath(`/${ctx.business.slug}`); // página pública (ISR)
   return {};
 }
 
 export async function deletePlan(id: string): Promise<{ error?: string }> {
-  const lang = await getLang();
-  const t = actionMessages(lang);
+  const tr = await getT();
   const parsed = uuidSchema.safeParse(id);
-  if (!parsed.success) return { error: t.invalidData };
+  if (!parsed.success) return { error: tr("Dati non validi.", "Invalid data.") };
 
   const ctx = await getCurrentBusiness();
-  if (!ctx) return { error: t.sessionExpired };
+  if (!ctx) return { error: tr("Sessione scaduta.", "Session expired.") };
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
@@ -78,9 +80,10 @@ export async function deletePlan(id: string): Promise<{ error?: string }> {
 
   if (error) {
     console.error("deletePlan error", error);
-    return { error: t.saveFailed };
+    return { error: tr("Eliminazione non riuscita. Riprova.", "Couldn't delete. Please try again.") };
   }
 
   revalidatePath("/app/plans");
+  revalidatePath(`/${ctx.business.slug}`); // página pública (ISR)
   return {};
 }

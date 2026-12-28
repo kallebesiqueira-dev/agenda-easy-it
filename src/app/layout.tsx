@@ -6,6 +6,7 @@ import localFont from "next/font/local";
 import { CookieConsent, type ConsentValue } from "@/components/cookie-consent";
 import { SilkBackground } from "@/components/silk-background";
 import { getLang } from "@/lib/i18n/server";
+import { LangProvider } from "@/lib/i18n/use-lang";
 import "./globals.css";
 
 // Inter resta come fallback universale fuori da Apple.
@@ -54,13 +55,13 @@ export async function generateMetadata(): Promise<Metadata> {
       : "Agenda Easy — Prenotazioni online per la tua attività",
     description: en
       ? "An online booking page for any appointment-based service. Your clients book themselves; you run the calendar, services, products and promotions from one dashboard."
-      : "Pagina di prenotazione online per qualsiasi servizio su appuntamento. I tuoi clienti prenotano da soli; tu gestisci agenda, servizi, prodotti e promozioni da un unico pannello.",
+      : "Pagina di prenotazione online per qualsiasi servizio su appuntamento. I tuoi clienti prenotano da soli; tu gestisci agenda, team, abbonamenti e incassi da un unico pannello.",
     alternates: { canonical: "/" },
     openGraph: {
-      title: en ? "Agenda Easy — A full calendar, a quiet WhatsApp" : "Agenda Easy — Agenda piena, WhatsApp in pace",
+      title: en ? "Agenda Easy: your calendar, finally simple" : "Agenda Easy: la tua agenda, finalmente semplice",
       description: en
-        ? "Online bookings, a shop window for products and editable plans for any appointment-based service."
-        : "Prenotazioni online, prodotti in vetrina e piani/promozioni editabili per qualsiasi servizio su appuntamento.",
+        ? "A page of your own where clients book by themselves. 7 days free, no card."
+        : "Una pagina tutta tua, dove i clienti prenotano da soli. 7 giorni gratis, senza carta.",
       type: "website",
       locale: en ? "en_GB" : "it_IT",
     },
@@ -83,8 +84,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="min-h-full flex flex-col">
         <SilkBackground />
-        {children}
-        <CookieConsent initial={consent} />
+        <LangProvider lang={lang}>
+          {children}
+          <CookieConsent initial={consent} />
+        </LangProvider>
       </body>
     </html>
   );

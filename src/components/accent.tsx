@@ -23,6 +23,25 @@ export function onAccent(hex: string): string {
   return lum > 0.3 ? "#16181a" : "#ffffff";
 }
 
+/**
+ * Accento per il tema scuro: stesso colore, schiarito quanto basta per non
+ * sparire sul fondo. Preto e cinzas viram quase branco.
+ */
+export function darkAccent(hex: string): string {
+  let rgb = [0, 2, 4].map((i) => parseInt(normalizeHex(hex).slice(1).slice(i, i + 2), 16));
+  const lum = () => {
+    const [r, g, b] = rgb.map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+    return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  };
+  if (Math.max(...rgb) - Math.min(...rgb) < 28 && lum() < 0.3) return "#ececf1";
+  while (lum() < 0.16) {
+    // Primeiro mais luz no mesmo tom; só depois mistura branco (azul-marinho continua azul).
+    const k = Math.min(1.08, 255 / Math.max(...rgb));
+    rgb = rgb.map((v) => Math.round(k > 1.01 ? v * k + 1 : v + (255 - v) * 0.06)).map((v) => Math.min(255, v));
+  }
+  return `#${rgb.map((v) => v.toString(16).padStart(2, "0")).join("")}`;
+}
+
 export function applyAccent(el: HTMLElement, hex: string) {
   const c = normalizeHex(hex);
   el.style.setProperty("--accent", c);
@@ -32,5 +51,6 @@ export function applyAccent(el: HTMLElement, hex: string) {
 /** Server-side: imposta l'accento su :root prima del paint (niente flash). */
 export function AccentStyle({ color }: { color: string | null | undefined }) {
   const c = normalizeHex(color);
-  return <style>{`:root{--accent:${c};--on-tint:${onAccent(c)}}`}</style>;
+  const d = darkAccent(c);
+  return <style>{`:root{--accent:${c};--on-tint:${onAccent(c)}}html:has([data-panel-theme="dark"]){--accent:${d};--on-tint:${onAccent(d)}}`}</style>;
 }
