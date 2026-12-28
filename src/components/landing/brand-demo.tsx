@@ -19,8 +19,8 @@ export function BrandDemo({ children }: { children: React.ReactNode }) {
   return (
     <div className="grid items-center gap-10 md:grid-cols-[1fr_auto] md:gap-16">
       <div>
-        <h3 className="ld-h3 text-[clamp(28px,3.4vw,46px)]!">{tr("Il tuo marchio su tutta la pagina.", "Your brand across the whole page.")}</h3>
-        <p className="ld-body mt-4 max-w-md">{tr("Scegli il colore nelle impostazioni: pulsanti, agenda e pagina del cliente lo seguono. Provalo qui.", "Pick the colour in settings: buttons, calendar and client page follow. Try it here.")}</p>
+        <h2 className="ld-h2">{tr("Il tuo marchio", "Your brand")} <em>{tr("su tutta la pagina", "across the whole page")}</em></h2>
+        <p className="ld-body mt-6 max-w-md">{tr("Scegli il colore nelle impostazioni: pulsanti, agenda e pagina del cliente lo seguono. Provalo qui.", "Pick the colour in settings: buttons, calendar and client page follow. Try it here.")}</p>
         <div className="ld-swatches mt-7 flex flex-wrap gap-1.5" role="group" aria-label={tr("Colore del marchio", "Brand colour")}>
           {SWATCHES(tr).map(([name, hex]) => (
             <button key={hex} type="button" aria-pressed={color === hex} aria-label={name} title={name} onClick={() => pick(hex)} className="ld-swatch"><span style={{ background: hex }} /></button>
