@@ -747,14 +747,14 @@ function ProductList({ products, whatsapp }: { products: PublicProduct[]; whatsa
         {visible.map((p) => (
           <li key={p.id} className="flex flex-col overflow-hidden rounded-2xl border border-zinc-200">
             {p.image_path ? (
-              <Image src={mediaUrl(p.image_path)!} alt="" width={240} height={240} className="aspect-square w-full object-cover" />
+              <Image src={mediaUrl(p.image_path)!} alt="" width={480} height={480} sizes="(min-width: 640px) 200px, 45vw" className="aspect-square w-full border-b border-zinc-100 bg-white object-contain p-2.5" />
             ) : (
               <span className="grid aspect-square w-full place-items-center bg-[var(--brand)]/10 text-[var(--brand-ink)]"><IconBag size={34} /></span>
             )}
             <div className="flex flex-1 flex-col p-3">
               <p className="text-sm font-semibold break-words">{p.name}</p>
               {p.description && <p className="line-clamp-2 text-xs text-zinc-500">{p.description}</p>}
-              <p className="mt-1 font-bold tabular-nums">{formatEUR(p.price_minor)}</p>
+              <p className="mt-1 mb-2.5 font-bold tabular-nums">{formatEUR(p.price_minor)}</p>
               {whatsapp && (
                 <a
                   href={whatsappUrl(whatsapp, tr(`Ciao! Vorrei il prodotto "${p.name}" (${formatEUR(p.price_minor)}).`, `Hi! I'd like the product "${p.name}" (${formatEUR(p.price_minor)}).`))}

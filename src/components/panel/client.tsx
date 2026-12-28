@@ -282,8 +282,11 @@ export function PhotoField({
   icon: Icon,
   onPick,
   onRemove,
+  whole,
 }: {
   previewUrl: string | null;
+  /** Mostra la foto intera, senza tagli (prodotti). */
+  whole?: boolean;
   icon: IconType;
   onPick: (file: File | null) => void;
   onRemove: () => void;
@@ -295,7 +298,7 @@ export function PhotoField({
       <div className="flex items-center gap-3">
         {previewUrl ? (
           // eslint-disable-next-line @next/next/no-img-element
-          <img src={previewUrl} alt={tr("Anteprima", "Preview")} className="size-16 shrink-0 rounded-[14px] object-cover" />
+          <img src={previewUrl} alt={tr("Anteprima", "Preview")} className={`size-16 shrink-0 rounded-[14px] ${whole ? "border border-[var(--separator)] bg-white object-contain p-1" : "object-cover"}`} />
         ) : (
           <span className="grid size-16 shrink-0 place-items-center rounded-[14px] bg-[var(--tint-soft)] text-[var(--tint)]"><Icon size={26} /></span>
         )}
