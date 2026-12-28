@@ -1,64 +1,38 @@
 "use client";
 
-import { useMemo, useState, type ReactNode } from "react";
+import { useMemo, useState } from "react";
+import { FilterTabs, SearchField } from "@/components/panel/client";
+import { BTN_GHOST, EmptyState } from "@/components/panel/ui";
 import { IconCalendarEmpty } from "@/components/icons";
-import type { Lang } from "@/lib/i18n";
 import type { AppointmentStatus } from "@/types/database";
+import type { TeamOption } from "./reschedule-form";
 import { AppointmentCard, type AppointmentCardData } from "./appointment-card";
+import { useT } from "@/lib/i18n/use-lang";
+import { perLang, type Tr } from "@/lib/i18n";
 
 const FILTERS: AppointmentStatus[] = ["confirmed", "completed", "cancelled", "no_show"];
 
-const COPY: Record<
-  Lang,
-  {
-    search: string;
-    searchPh: string;
-    all: string;
-    status: Record<AppointmentStatus, string>;
-    noMatch: string;
-    share: string;
-  }
-> = {
-  it: {
-    search: "Cerca prenotazioni",
-    searchPh: "Cliente, servizio o professionista",
-    all: "Tutte",
-    status: {
-      confirmed: "Confermate",
-      completed: "Completate",
-      cancelled: "Annullate",
-      no_show: "Non presentati",
-    },
-    noMatch: "Nessuna prenotazione corrisponde alla ricerca.",
-    share: "Apri la pagina pubblica",
-  },
-  en: {
-    search: "Search bookings",
-    searchPh: "Client, service or professional",
-    all: "All",
-    status: {
-      confirmed: "Confirmed",
-      completed: "Completed",
-      cancelled: "Cancelled",
-      no_show: "No-shows",
-    },
-    noMatch: "No bookings match this search.",
-    share: "Open the public page",
-  },
-};
+const STATUS_LABEL = perLang((tr: Tr): Record<AppointmentStatus, string> => ({
+  confirmed: tr("Confermati", "Confirmed"),
+  completed: tr("Conclusi", "Completed"),
+  cancelled: tr("Annullati", "Cancelled"),
+  no_show: tr("Assenti", "No-shows"),
+}));
 
 export function DayAgenda({
   cards,
-  lang,
   empty,
   shareHref,
+  canManage = false,
+  team,
 }: {
   cards: AppointmentCardData[];
-  lang: Lang;
   empty: string;
   shareHref: string | null;
+  canManage?: boolean;
+  team: TeamOption[];
 }) {
-  const t = COPY[lang];
+  const tr = useT();
   const [query, setQuery] = useState("");
   const [status, setStatus] = useState<"all" | AppointmentStatus>("all");
 
@@ -73,97 +47,52 @@ export function DayAgenda({
     });
   }, [cards, query, status]);
 
-  return (
-    <div className="space-y-3">
-      <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-        <label className="min-w-0 flex-1">
-          <span className="sr-only">{t.search}</span>
-          <input
-            value={query}
-            onChange={(event) => setQuery(event.target.value)}
-            placeholder={t.searchPh}
-            className="min-h-11 w-full rounded-full px-4"
-          />
-        </label>
-        <div className="flex gap-1 overflow-x-auto pb-0.5" role="tablist" aria-label={t.search}>
-          <FilterChip active={status === "all"} onClick={() => setStatus("all")}>
-            {t.all}
-          </FilterChip>
-          {FILTERS.map((key) => (
-            <FilterChip key={key} active={status === key} onClick={() => setStatus(key)}>
-              {t.status[key]}
-            </FilterChip>
-          ))}
-        </div>
-      </div>
+  if (cards.length === 0) {
+    return (
+      <EmptyState
+        icon={IconCalendarEmpty}
+        action={
+          shareHref && (
+            <a href={shareHref} target="_blank" rel="noopener noreferrer" className={BTN_GHOST}>
+              {tr("Apri la pagina pubblica", "Open the public page")}
+            </a>
+          )
+        }
+      >
+        {empty}
+      </EmptyState>
+    );
+  }
 
-      {cards.length === 0 ? (
-        <EmptyState text={empty} shareHref={shareHref} share={t.share} />
-      ) : visible.length === 0 ? (
-        <EmptyState text={t.noMatch} shareHref={null} share={t.share} />
+  return (
+    <>
+      <div className="space-y-2 px-4 pb-3 sm:px-5">
+        <SearchField value={query} onChange={setQuery} placeholder={tr("Cliente, servizio o professionista", "Client, service or professional")} />
+        <FilterTabs
+          label={tr("Filtra per stato", "Filter by status")}
+          value={status}
+          onChange={setStatus}
+          items={[
+            { key: "all" as const, label: tr("Tutti", "All"), count: cards.length },
+            ...FILTERS.map((key) => ({
+              key,
+              label: STATUS_LABEL(tr)[key],
+              count: cards.filter((c) => c.status === key).length,
+            })).filter((f) => f.count > 0),
+          ]}
+        />
+      </div>
+      {visible.length === 0 ? (
+        <EmptyState icon={IconCalendarEmpty}>{tr("Nessun appuntamento corrisponde alla ricerca.", "No appointments match your search.")}</EmptyState>
       ) : (
-        <ul className="ios-group">
+        <ul className="divide-y divide-[var(--separator)] border-t border-[var(--separator)]">
           {visible.map((card) => (
             <li key={card.id}>
-              <AppointmentCard data={card} lang={lang} />
+              <AppointmentCard data={card} canManage={canManage} team={team} />
             </li>
           ))}
         </ul>
       )}
-    </div>
-  );
-}
-
-function FilterChip({
-  active,
-  onClick,
-  children,
-}: {
-  active: boolean;
-  onClick: () => void;
-  children: ReactNode;
-}) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={`ui-press min-h-9 shrink-0 rounded-full px-3 text-[13px] font-semibold ${
-        active
-          ? "bg-[var(--accent)] text-white"
-          : "bg-[var(--fill)] text-[var(--ink-soft)] hover:bg-[var(--tint-soft)]"
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function EmptyState({
-  text,
-  shareHref,
-  share,
-}: {
-  text: string;
-  shareHref: string | null;
-  share: string;
-}) {
-  return (
-    <div className="flex flex-col items-center rounded-[22px] bg-card px-6 py-14 text-center">
-      <span className="mb-4 grid size-14 place-items-center rounded-[18px] bg-[var(--tint-soft)] text-[var(--tint)]">
-        <IconCalendarEmpty size={26} />
-      </span>
-      <p className="max-w-xs text-[15px] text-[var(--label-2)]">{text}</p>
-      {shareHref && (
-        <a
-          href={shareHref}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-4 text-[14px] font-semibold text-[var(--tint)] underline decoration-[var(--tint)]/40 underline-offset-4"
-        >
-          {share}
-        </a>
-      )}
-    </div>
+    </>
   );
 }

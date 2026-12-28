@@ -4,6 +4,7 @@ import { AuthForm } from "@/components/auth-form";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import { getLang } from "@/lib/i18n/server";
+import { safeNextPath } from "@/lib/safe-next";
 
 export async function generateMetadata(): Promise<Metadata> {
   const lang = await getLang();
@@ -12,8 +13,14 @@ export async function generateMetadata(): Promise<Metadata> {
   };
 }
 
-export default async function LoginPage() {
+interface Props {
+  searchParams: Promise<{ next?: string }>;
+}
+
+export default async function LoginPage({ searchParams }: Props) {
   const lang = await getLang();
+  const next = safeNextPath((await searchParams).next, "");
+  const invited = next.startsWith("/invito/");
   const t =
     lang === "en"
       ? {
@@ -35,11 +42,11 @@ export default async function LoginPage() {
         <h1>{t.title}</h1>
         <LanguageSwitcher current={lang} />
       </div>
-      <p className="lede">{t.sub}</p>
+      <p className="lede">{invited ? (lang === "en" ? "Sign in to accept your team invite." : "Accedi per accettare l'invito del tuo team.") : t.sub}</p>
       <AuthForm mode="login" lang={lang} />
       <p className="mt-4 text-center text-sm text-zinc-500">
         {t.noAccount}{" "}
-        <Link href="/signup" className="font-semibold text-zinc-900 underline decoration-[var(--tint)]/50 underline-offset-4 hover:decoration-[var(--tint)]">
+        <Link href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"} className="font-semibold text-zinc-900 underline decoration-[var(--tint)]/50 underline-offset-4 hover:decoration-[var(--tint)]">
           {t.signUp}
         </Link>
       </p>

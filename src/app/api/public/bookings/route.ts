@@ -1,34 +1,34 @@
 /**
- * POST /api/public/bookings — crea la prenotazione (già confermata).
+ * POST /api/public/bookings — cria a reserva pública já confirmada.
  *
- * Flusso: valida l'input (Zod) → ricalcola la disponibilità sul server →
- * sceglie il professionista ("qualsiasi disponibile" quando null) → RPC atomica
- * create_booking (service role; l'exclusion constraint del database decide
- * le gare all'ultimo millisecondo).
+ * Fluxo: valida entrada (Zod) → recalcula disponibilidade no servidor →
+ * escolhe o profissional ("qualquer disponível" quando null) → RPC atômica
+ * create_booking (service role; a exclusion constraint do banco decide
+ * corridas de último milissegundo). Pagamento é no local, direto com o negócio.
  */
 
+import { after } from "next/server";
 import type { BookingResult } from "@/types/database";
 import { publicBookingSchema } from "@/lib/validation";
 import { formatDateTimeInTz, zonedTimeToUtc } from "@/lib/dates";
-import { getLang } from "@/lib/i18n/server";
 import { AvailabilityError, getDayAvailability } from "@/lib/availability/query";
+import { SITE_URL } from "@/lib/site";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
-import { emailLayout, escapeHtml, sendEmail } from "@/lib/notifications";
+import { emailLayout, escapeHtml, getOwnerEmail, sendEmail } from "@/lib/notifications";
+import { getT } from "@/lib/i18n/server";
+import { trFor } from "@/lib/i18n";
 
-const SITE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "https://agendaeasy.it";
-
-/** Prenotazioni future confermate per telefono nella stessa attività. */
+/** Reservas futuras confirmadas por telefone no mesmo negócio. */
 const MAX_UPCOMING_PER_PHONE = 3;
 
-// Limite per IP (best effort: vale per istanza serverless). Ferma gli script
-// che provano a riempire l'agenda di un'attività in sequenza.
+// Limite por IP (melhor esforço: vale por instância serverless). Barra scripts
+// que tentam lotar a agenda de um negócio em sequência.
 const IP_WINDOW_MS = 10 * 60 * 1000;
 const IP_MAX_ATTEMPTS = 10;
 const ipAttempts = new Map<string, { count: number; reset: number }>();
 
 function clientIp(request: Request): string {
-  // Su Vercel x-real-ip lo imposta l'edge (non arriva dal client).
+  // Na Vercel, x-real-ip é definido pela borda (não vem do cliente).
   return (
     request.headers.get("x-real-ip") ??
     request.headers.get("x-forwarded-for")?.split(",").pop()?.trim() ??
@@ -58,7 +58,48 @@ const RPC_ERROR_STATUS: Record<string, number> = {
   slot_taken: 409,
 };
 
+/** Aviso de nova reserva ao dono. Falha aqui nunca afeta a reserva. */
+async function notifyOwner(info: {
+  businessId: string;
+  timezone: string;
+  serviceId: string;
+  professionalId: string;
+  startsAt: string;
+  customerName: string;
+}): Promise<void> {
+  // Al titolare si scrive in italiano, qualunque sia la lingua del cliente.
+  const tr = trFor("it");
+  try {
+    const supabase = createSupabaseAdminClient();
+    const [to, service, professional] = await Promise.all([
+      getOwnerEmail(info.businessId),
+      supabase.from("services").select("name").eq("id", info.serviceId).maybeSingle(),
+      supabase
+        .from("professionals")
+        .select("display_name")
+        .eq("id", info.professionalId)
+        .maybeSingle(),
+    ]);
+    if (!to) return;
+    const when = formatDateTimeInTz(info.startsAt, info.timezone);
+    await sendEmail({
+      to,
+      subject: tr(`Nuova prenotazione: ${when}`, `New booking: ${when}`),
+      html: emailLayout(tr("Hai una nuova prenotazione", "You have a new booking"), [
+        tr(`Cliente: ${info.customerName}`, `Client: ${info.customerName}`),
+        tr(`Servizio: ${service.data?.name ?? "—"}`, `Service: ${service.data?.name ?? "—"}`),
+        tr(`Professionista: ${professional.data?.display_name ?? "—"}`, `Professional: ${professional.data?.display_name ?? "—"}`),
+        tr(`Quando: ${when}`, `When: ${when}`),
+        { raw: `<a href="${SITE_URL}/app">Apri l'agenda</a>` },
+      ]),
+    });
+  } catch (err) {
+    console.error("notifyOwner error", err);
+  }
+}
+
 export async function POST(request: Request) {
+  const tr = await getT();
   if (ipRateLimited(clientIp(request))) {
     return Response.json({ error: "rate_limited" }, { status: 429 });
   }
@@ -91,8 +132,8 @@ export async function POST(request: Request) {
     return Response.json({ error: "business_not_found" }, { status: 404 });
   }
 
-  // Uno stesso telefono non può accumulare prenotazioni future senza limite
-  // (prima uno script poteva riempire l'intera agenda di un'attività).
+  // Um mesmo telefone não pode acumular reservas futuras sem limite (antes,
+  // um script lotava a agenda inteira de um negócio).
   const { data: existingCustomer } = await supabase
     .from("customers")
     .select("id")
@@ -112,8 +153,8 @@ export async function POST(request: Request) {
     }
   }
 
-  // Riconvalida sul server: l'orario richiesto deve stare tra gli slot che il
-  // motore offre ADESSO (copre apertura, pause, anticipo minimo).
+  // Revalidação no servidor: o horário pedido precisa estar entre os slots
+  // que o motor oferece AGORA (cobre expediente, pausas, antecedência mínima).
   let slots;
   try {
     slots = await getDayAvailability({
@@ -139,7 +180,7 @@ export async function POST(request: Request) {
   if (matching.length === 0) {
     return Response.json({ error: "slot_unavailable" }, { status: 409 });
   }
-  // "Qualsiasi disponibile": primo professionista libero nell'orario.
+  // "Qualquer disponível": primeiro profissional livre no horário.
   const professionalId = input.professional_id ?? matching[0].professional_id;
 
   const { data, error } = await supabase.rpc("create_booking", {
@@ -163,24 +204,34 @@ export async function POST(request: Request) {
   }
 
   const booking = data as BookingResult;
-  // Lingua scelta dal cliente nel browser (cookie) — salvata sulla prenotazione
-  // per conferma e promemoria nella stessa lingua.
-  const lang = await getLang();
 
-  // Complementi post-prenotazione (non possono far fallire la risposta):
-  // lingua + e-mail della prenotazione e conferma via e-mail AL CLIENTE
-  // (quando fornita). Il titolare non riceve e-mail per prenotazione — segue dal pannello.
+  // Complementos pós-reserva (não podem falhar a resposta): cancel_token
+  // para o link de cancelamento, confirmação por e-mail AO CLIENTE (quando
+  // informado) e aviso ao dono (depois da resposta, sem atrasar o cliente).
+  after(() =>
+    notifyOwner({
+      businessId: business.id,
+      timezone: business.timezone,
+      serviceId: input.service_id,
+      professionalId,
+      startsAt: booking.starts_at,
+      customerName: input.customer_name,
+    })
+  );
+
   try {
+    const { data: appt } = await supabase
+      .from("appointments")
+      .select("cancel_token")
+      .eq("id", booking.appointment_id)
+      .single();
+    booking.cancel_token = appt?.cancel_token ?? "";
+
+    // La lingua scelta dal cliente vale anche per i promemoria. SEC-001: l'e-mail
+    // resta sulla PRENOTAZIONE, non sovrascrive la scheda del cliente.
     await supabase
       .from("appointments")
-      .update({
-        lang,
-        ...(input.customer_email
-          ? // SEC-001: l'e-mail resta sulla PRENOTAZIONE (vale solo per questa) —
-            // non sovrascrive mai la scheda del cliente identificato dal telefono.
-            { customer_email: input.customer_email }
-          : {}),
-      })
+      .update({ lang: tr.lang, ...(input.customer_email && { customer_email: input.customer_email }) })
       .eq("id", booking.appointment_id);
 
     if (input.customer_email) {
@@ -189,35 +240,16 @@ export async function POST(request: Request) {
         .select("name")
         .eq("id", input.service_id)
         .single();
-      const when = formatDateTimeInTz(booking.starts_at, business.timezone, lang);
+      const when = formatDateTimeInTz(booking.starts_at, business.timezone, tr.lang);
       const cancelUrl = `${SITE_URL}/annulla/${encodeURIComponent(booking.appointment_id)}?t=${encodeURIComponent(booking.cancel_token)}`;
-
-      const subject =
-        lang === "en"
-          ? `Booking confirmed: ${service?.name ?? "service"} — ${business.name}`
-          : `Prenotazione confermata: ${service?.name ?? "servizio"} — ${business.name}`;
-      const lines =
-        lang === "en"
-          ? [
-              { raw: `<strong>${escapeHtml(service?.name ?? "")}</strong> at <strong>${escapeHtml(business.name)}</strong>: <strong>${when}</strong>.` },
-              "Your slot is booked — no deposit needed. You pay on site.",
-              { raw: `Change of plans? <a href="${cancelUrl}">Cancel here</a> (up to 2h before).` },
-            ]
-          : [
-              { raw: `<strong>${escapeHtml(service?.name ?? "")}</strong> presso <strong>${escapeHtml(business.name)}</strong>: <strong>${when}</strong>.` },
-              "Il tuo orario è prenotato — nessun acconto richiesto. Paghi sul posto.",
-              { raw: `Imprevisto? <a href="${cancelUrl}">Annulla da qui</a> (fino a 2h prima).` },
-            ];
       await sendEmail({
         to: input.customer_email,
-        subject,
-        html: emailLayout(
-          lang === "en"
-            ? `Booking confirmed, ${input.customer_name}!`
-            : `Prenotazione confermata, ${input.customer_name}!`,
-          lines,
-          lang
-        ),
+        subject: tr(`Prenotazione confermata: ${service?.name ?? tr("servizio", "service")} — ${business.name}`, `Booking confirmed: ${service?.name ?? tr("servizio", "service")} — ${business.name}`),
+        html: emailLayout(tr(`Prenotazione confermata, ${input.customer_name}!`, `Booking confirmed, ${input.customer_name}!`), [
+          { raw: tr(`<strong>${escapeHtml(service?.name ?? "")}</strong> da <strong>${escapeHtml(business.name)}</strong>: <strong>${when}</strong>.`, `<strong>${escapeHtml(service?.name ?? "")}</strong> at <strong>${escapeHtml(business.name)}</strong>: <strong>${when}</strong>.`) },
+          tr("Paghi sul posto, direttamente all'attività.", "You pay on site, directly to the business."),
+          { raw: tr(`Un imprevisto? <a href="${cancelUrl}">Annulla da qui</a> (fino a 2 ore prima).`, `Change of plans? <a href="${cancelUrl}">Cancel here</a> (up to 2 hours before).`) },
+        ], tr.lang),
       });
     }
   } catch (err) {

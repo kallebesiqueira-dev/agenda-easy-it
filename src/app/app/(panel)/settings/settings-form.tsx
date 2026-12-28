@@ -1,153 +1,34 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import Link from "next/link";
-import { applyAccent } from "@/components/accent";
 import { useRouter } from "next/navigation";
 import type { BusinessSettingsInput } from "@/lib/validation";
 import type { BusinessType } from "@/types/database";
-import type { Lang } from "@/lib/i18n";
 import { businessTypeOptions } from "@/lib/labels";
-import { IconChevronRight } from "@/components/icons";
-import { PageHero } from "@/components/page-hero";
 import { mediaUrl, uploadMedia } from "@/lib/storage";
+import { IconBell, IconChevronRight } from "@/components/icons";
+import { PageHero } from "@/components/page-hero";
+import { ErrorNote, TabPanels } from "@/components/panel/client";
+import { BTN_PRIMARY, Panel } from "@/components/panel/ui";
 import { saveSettings } from "./actions";
-
-const COPY: Record<
-  Lang,
-  {
-    uploadError: string;
-    heading: string;
-    subtitle: string;
-    business: string;
-    logo: string;
-    removePhoto: string;
-    cover: string;
-    coverAlt: string;
-    noCover: string;
-    removeCover: string;
-    coverHint: string;
-    framing: string;
-    name: string;
-    type: string;
-    brandColor: string;
-    teamLabel: string;
-    teamLabelPh: string;
-    address: string;
-    addressPh: string;
-    phone: string;
-    phonePh: string;
-    whatsapp: string;
-    whatsappPh: string;
-    published: string;
-    publishedHint: (slug: string) => [string, string];
-    notifications: string;
-    notificationsHint: string;
-    saving: string;
-    save: string;
-    saved: string;
-  }
-> = {
-  it: {
-    uploadError: "Caricamento dell'immagine non riuscito. Riprova.",
-    heading: "Impostazioni",
-    subtitle: "Configura la tua attività e personalizza AgendaEasy.",
-    business: "Attività",
-    logo: "Foto profilo / logo",
-    removePhoto: "Rimuovi foto",
-    cover: "Copertina della pagina (stile Facebook)",
-    coverAlt: "Copertina",
-    noCover: "Senza copertina — la pagina usa il colore del brand",
-    removeCover: "Rimuovi copertina",
-    coverHint:
-      "Usa una foto del tuo spazio o del tuo lavoro — dimensione esatta: 2146×534 px.",
-    framing: "Regola l'inquadratura (↑ alto · ↓ basso)",
-    name: "Nome",
-    type: "Tipo di attività",
-    brandColor: "Colore del brand",
-    teamLabel: "Come chiamare il team (opzionale)",
-    teamLabelPh: 'Es.: "Barbiere", "Onicotecnica"',
-    address: "Indirizzo (opzionale)",
-    addressPh: "Via, numero civico, quartiere",
-    phone: "Telefono (opzionale)",
-    phonePh: "06 1234 5678",
-    whatsapp: "WhatsApp (opzionale)",
-    whatsappPh: "333 123 4567",
-    published: "Pagina pubblicata",
-    publishedHint: () => [
-      "Quando attiva, la tua pagina è online su ",
-      " e accetta prenotazioni. Inserisci prima servizi, team e orari.",
-    ],
-    notifications: "Notifiche push",
-    notificationsHint: "Avvisi per prenotazioni, modifiche e promemoria",
-    saving: "Salvataggio…",
-    save: "Salva impostazioni",
-    saved: "Salvato",
-  },
-  en: {
-    uploadError: "Couldn't upload the image. Please try again.",
-    heading: "Settings",
-    subtitle: "Configure your business and customise AgendaEasy.",
-    business: "Business",
-    logo: "Profile photo / logo",
-    removePhoto: "Remove photo",
-    cover: "Page cover (Facebook style)",
-    coverAlt: "Cover",
-    noCover: "No cover — the page uses the brand colour",
-    removeCover: "Remove cover",
-    coverHint:
-      "Use a photo of your space or your work — exact size: 2146×534 px.",
-    framing: "Adjust framing (↑ top · ↓ bottom)",
-    name: "Name",
-    type: "Business type",
-    brandColor: "Brand colour",
-    teamLabel: "What to call the team (optional)",
-    teamLabelPh: 'E.g. "Barber", "Nail artist"',
-    address: "Address (optional)",
-    addressPh: "Street, number, district",
-    phone: "Phone (optional)",
-    phonePh: "06 1234 5678",
-    whatsapp: "WhatsApp (optional)",
-    whatsappPh: "333 123 4567",
-    published: "Page published",
-    publishedHint: () => [
-      "When active, your page is live at ",
-      " and accepts bookings. Add services, team and hours first.",
-    ],
-    notifications: "Push notifications",
-    notificationsHint: "Alerts for bookings, changes and reminders",
-    saving: "Saving…",
-    save: "Save settings",
-    saved: "Saved",
-  },
-};
+import { useT } from "@/lib/i18n/use-lang";
 
 export function SettingsForm({
   businessId,
-  lang,
   initial,
   slug,
 }: {
   businessId: string;
-  lang: Lang;
   initial: BusinessSettingsInput;
   slug: string;
 }) {
-  const t = COPY[lang];
+  const tr = useT();
   const router = useRouter();
   const [form, setForm] = useState(initial);
-
-  // Anteprima live dell'accento su tutta l'app; al cambio pagina torna al valore salvato (stile server).
-  useEffect(() => {
-    const root = document.documentElement;
-    applyAccent(root, form.brand_primary);
-    return () => {
-      root.style.removeProperty("--accent");
-      root.style.removeProperty("--on-tint");
-    };
-  }, [form.brand_primary]);
   const [logoFile, setLogoFile] = useState<File | null>(null);
   const [coverFile, setCoverFile] = useState<File | null>(null);
+  const [tab, setTab] = useState("negocio");
   const [saved, setSaved] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
@@ -160,7 +41,7 @@ export function SettingsForm({
     setForm((f) => ({ ...f, [key]: value }));
   }
 
-  /** Input di testo opzionali: stringa vuota diventa null al submit. */
+  /** Inputs de texto opcionais: string vazia vira null no submit. */
   const orNull = (v: string) => (v.trim() === "" ? null : v.trim());
 
   function onSubmit(e: React.FormEvent) {
@@ -174,7 +55,7 @@ export function SettingsForm({
         if (coverFile)
           coverPath = await uploadMedia(businessId, "cover", coverFile);
       } catch {
-        setError(t.uploadError);
+        setError(tr("Non riesco a caricare l'immagine. Riprova.", "Couldn't upload the image. Please try again."));
         return;
       }
       const result = await saveSettings({
@@ -198,32 +79,86 @@ export function SettingsForm({
   }
 
   return (
-    <form onSubmit={onSubmit} className="space-y-4">
-      <PageHero title={t.heading} subtitle={t.subtitle} className="mb-5" />
-
-      {/* Accesso alle notifiche push (pagina dedicata, stile app) */}
-      <Link
-        href="/app/settings/notifiche"
-        className="ui-press flex items-center gap-3.5 rounded-[18px] bg-card p-4 active:bg-[var(--fill-2)]"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-[var(--tint-soft)] text-[var(--tint)]">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-            <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-            <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-          </svg>
-        </span>
+    <form
+      onSubmit={onSubmit}
+      // Campo obrigatório vazio em outra aba: volta para ela, senão o aviso não aparece.
+      onInvalidCapture={() => setTab("negocio")}
+      className="space-y-4"
+    >
+      <PageHero title={tr("Impostazioni", "Settings")} subtitle={tr("Il volto della tua attività sulla pagina pubblica", "How your business looks on the public page")} />
+      <Link href="/app/settings/notifiche" className="ui-press flex min-h-14 items-center gap-3 rounded-[16px] border border-[var(--border)] bg-card px-4 py-3">
+        <span className="grid size-10 shrink-0 place-items-center rounded-[12px] bg-[var(--tint-soft)] text-[var(--tint)]"><IconBell size={20} /></span>
         <span className="min-w-0 flex-1">
-          <span className="ios-headline block">{t.notifications}</span>
-          <span className="ios-footnote block text-[var(--label-2)]">{t.notificationsHint}</span>
+          <span className="ios-headline block">{tr("Notifiche", "Notifications")}</span>
+          <span className="ios-footnote block text-[var(--label-2)]">{tr("Scegli gli avvisi su questo dispositivo", "Choose the alerts on this device")}</span>
         </span>
         <IconChevronRight size={18} className="shrink-0 text-[var(--label-3)]" />
       </Link>
+      <TabPanels
+        label={tr("Impostazioni", "Settings")}
+        value={tab}
+        onChange={setTab}
+        tabs={[
+          {
+            key: "negocio",
+            label: tr("Attività", "Business"),
+            content: (
+              <Panel title={tr("Dati dell'attività", "Business details")}>
+                <div className="space-y-4">
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">{tr("Nome", "Name")}</span>
+          <input
+            required
+            maxLength={80}
+            value={form.name}
+            onChange={(e) => set("name", e.target.value)}
+            className="w-full"
+          />
+        </label>
 
-      <section className="space-y-3 rounded-[18px] bg-card p-4">
-        <h3 className="font-semibold">{t.business}</h3>
+          <label className="block">
+            <span className="mb-1 block text-sm font-medium">{tr("Tipo", "Type")}</span>
+            <select
+              value={form.business_type}
+              onChange={(e) =>
+                set("business_type", e.target.value as BusinessType)
+              }
+              className="w-full"
+            >
+              {businessTypeOptions(tr).map((t) => (
+                <option key={t.value} value={t.value}>
+                  {t.label}
+                </option>
+              ))}
+            </select>
+          </label>
+        <label className="block">
+          <span className="mb-1 block text-sm font-medium">
+            {tr("Come chiamare il team (facoltativo)", "What to call your team (optional)")}
+          </span>
+          <input
+            maxLength={30}
+            value={form.custom_professional_label ?? ""}
+            onChange={(e) => set("custom_professional_label", e.target.value)}
+            className="w-full"
+            placeholder={tr("Es.: \"Barbiere\", \"Onicotecnica\"", "E.g. \"Barber\", \"Nail artist\"")}
+          />
+        </label>
 
+                </div>
+              </Panel>
+            ),
+          },
+          {
+            key: "aparencia",
+            label: tr("Aspetto", "Look"),
+            content: (
+              <Panel title={tr("Logo, copertina e colore", "Logo, cover and colour")}>
+                <div className="space-y-5">
         <div>
-          <span className="mb-1 block text-sm font-medium">{t.logo}</span>
+          <span className="mb-1 block text-sm font-medium">
+            {tr("Foto profilo / logo", "Profile photo / logo")}
+          </span>
           <div className="flex flex-wrap items-center gap-3">
             {logoFile || form.logo_path ? (
               // eslint-disable-next-line @next/next/no-img-element
@@ -234,10 +169,10 @@ export function SettingsForm({
                     : mediaUrl(form.logo_path)!
                 }
                 alt="Logo"
-                className="size-16 rounded-[18px] object-cover"
+                className="size-16 rounded-2xl bg-white object-contain p-0.5 ring-1 ring-zinc-200"
               />
             ) : (
-              <div className="flex size-16 items-center justify-center rounded-[18px] bg-zinc-100 text-xl font-bold text-zinc-300">
+              <div className="flex size-16 items-center justify-center rounded-2xl bg-zinc-100 text-xl font-bold text-zinc-300">
                 {form.name.charAt(0).toUpperCase()}
               </div>
             )}
@@ -246,7 +181,7 @@ export function SettingsForm({
                 type="file"
                 accept="image/jpeg,image/png,image/webp"
                 onChange={(e) => setLogoFile(e.target.files?.[0] ?? null)}
-                className="block w-full max-w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-tint file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white"
+                className="block w-full max-w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-900 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white"
               />
               {(form.logo_path || logoFile) && (
                 <button
@@ -257,7 +192,7 @@ export function SettingsForm({
                   }}
                   className="text-xs text-zinc-500 underline"
                 >
-                  {t.removePhoto}
+                  {tr("Togli foto", "Remove photo")}
                 </button>
               )}
             </div>
@@ -266,7 +201,7 @@ export function SettingsForm({
 
         <div>
           <span className="mb-1 block text-sm font-medium">
-            {t.cover}
+            {tr("Copertina della pagina", "Page cover")}
           </span>
           {coverFile || form.cover_path ? (
             // eslint-disable-next-line @next/next/no-img-element
@@ -276,13 +211,13 @@ export function SettingsForm({
                   ? URL.createObjectURL(coverFile)
                   : mediaUrl(form.cover_path)!
               }
-              alt={t.coverAlt}
-              className="h-28 w-full rounded-xl object-cover"
+              alt={tr("Copertina", "Cover")}
+              className="aspect-[5/2] w-full rounded-xl object-cover sm:aspect-[3/1]"
               style={{ objectPosition: `50% ${form.cover_position}%` }}
             />
           ) : (
-            <div className="flex h-28 w-full items-center justify-center rounded-xl bg-zinc-100 text-sm text-zinc-400">
-              {t.noCover}
+            <div className="flex aspect-[5/2] w-full items-center justify-center rounded-xl bg-zinc-100 text-sm text-zinc-400 sm:aspect-[3/1]">
+              {tr("Senza copertina, la pagina usa il colore del marchio", "Without a cover, the page uses your brand colour")}
             </div>
           )}
           <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5">
@@ -290,7 +225,7 @@ export function SettingsForm({
               type="file"
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => setCoverFile(e.target.files?.[0] ?? null)}
-              className="block w-full max-w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-tint file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white sm:w-auto"
+              className="block w-full max-w-full text-sm text-zinc-600 file:mr-3 file:rounded-lg file:border-0 file:bg-zinc-900 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-white sm:w-auto"
             />
             {(form.cover_path || coverFile) && (
               <button
@@ -301,17 +236,17 @@ export function SettingsForm({
                 }}
                 className="whitespace-nowrap text-xs text-zinc-500 underline"
               >
-                {t.removeCover}
+                {tr("Togli copertina", "Remove cover")}
               </button>
             )}
           </div>
           <span className="mt-1 block text-xs text-zinc-400">
-            {t.coverHint}
+            {tr("Dimensione ideale: 1500 × 500 px. Vanno bene anche altre foto: regola l'inquadratura e guarda qui sopra come la vedrà il cliente.", "Ideal size: 1500 × 500 px. Other photos work too: adjust the framing and see above how clients will see it.")}
           </span>
           {(coverFile || form.cover_path) && (
             <label className="mt-2 block">
               <span className="mb-1 flex justify-between text-xs text-zinc-500">
-                <span>{t.framing}</span>
+                <span>{tr("Regola l'inquadratura (↑ alto · ↓ basso)", "Adjust framing (↑ top · ↓ bottom)")}</span>
                 <span>{form.cover_position}%</span>
               </span>
               <input
@@ -322,106 +257,79 @@ export function SettingsForm({
                 onChange={(e) =>
                   set("cover_position", Number(e.target.value))
                 }
-                className="w-full accent-zinc-900"
+                className="w-full accent-[var(--accent)]"
               />
             </label>
           )}
         </div>
 
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">{t.name}</span>
-          <input
-            required
-            maxLength={80}
-            value={form.name}
-            onChange={(e) => set("name", e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-          />
-        </label>
-
-        <div className="flex flex-col gap-3 sm:flex-row">
-          <label className="block flex-1">
-            <span className="mb-1 block text-sm font-medium">{t.type}</span>
-            <select
-              value={form.business_type}
-              onChange={(e) =>
-                set("business_type", e.target.value as BusinessType)
-              }
-              className="w-full rounded-lg border border-zinc-200 bg-card px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            >
-              {businessTypeOptions(lang).map((o) => (
-                <option key={o.value} value={o.value}>
-                  {o.label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label className="block flex-1">
-            <span className="mb-1 block text-sm font-medium">{t.brandColor}</span>
+          <label className="block sm:max-w-48">
+            <span className="mb-1 block text-sm font-medium">{tr("Colore del marchio", "Brand colour")}</span>
             <input
               type="color"
               value={form.brand_primary}
               onChange={(e) => set("brand_primary", e.target.value)}
-              className="h-[42px] w-full rounded-lg border border-zinc-200 hover:border-zinc-300"
+              className="h-[42px] w-full"
             />
           </label>
-        </div>
-
+                </div>
+              </Panel>
+            ),
+          },
+          {
+            key: "contato",
+            label: tr("Contatti", "Contact"),
+            content: (
+              <Panel title={tr("Indirizzo e telefoni", "Address and phones")} subtitle={tr("WhatsApp attiva i pulsanti di richiesta della tua pagina.", "WhatsApp turns on the request buttons on your page.")}>
+                <div className="space-y-4">
         <label className="block">
           <span className="mb-1 block text-sm font-medium">
-            {t.teamLabel}
-          </span>
-          <input
-            maxLength={30}
-            value={form.custom_professional_label ?? ""}
-            onChange={(e) => set("custom_professional_label", e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            placeholder={t.teamLabelPh}
-          />
-        </label>
-
-        <label className="block">
-          <span className="mb-1 block text-sm font-medium">
-            {t.address}
+            {tr("Indirizzo (facoltativo)", "Address (optional)")}
           </span>
           <input
             maxLength={200}
             value={form.address ?? ""}
             onChange={(e) => set("address", e.target.value)}
-            className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-            placeholder={t.addressPh}
+            className="w-full"
+            placeholder={tr("Via, numero, città", "Street, number, city")}
           />
         </label>
 
-        <div className="flex flex-col gap-3 sm:flex-row">
+        <div className="flex gap-3">
           <label className="block flex-1">
             <span className="mb-1 block text-sm font-medium">
-              {t.phone}
+              {tr("Telefono (facoltativo)", "Phone (optional)")}
             </span>
             <input
               type="tel"
               value={form.phone ?? ""}
               onChange={(e) => set("phone", e.target.value)}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-              placeholder={t.phonePh}
+              className="w-full"
+              placeholder="011 123 4567"
             />
           </label>
           <label className="block flex-1">
             <span className="mb-1 block text-sm font-medium">
-              {t.whatsapp}
+              {tr("WhatsApp (facoltativo)", "WhatsApp (optional)")}
             </span>
             <input
               type="tel"
               value={form.whatsapp ?? ""}
               onChange={(e) => set("whatsapp", e.target.value)}
-              className="w-full rounded-lg border border-zinc-200 px-3 py-2 outline-none focus:border-zinc-900 hover:border-zinc-300"
-              placeholder={t.whatsappPh}
+              className="w-full"
+              placeholder="333 123 4567"
             />
           </label>
         </div>
-      </section>
-
-      <section className="rounded-[18px] bg-card p-4">
+                </div>
+              </Panel>
+            ),
+          },
+          {
+            key: "publicacao",
+            label: tr("Pubblicazione", "Publishing"),
+            content: (
+              <Panel title={tr("La tua pagina online", "Your page online")}>
         <label className="flex items-start gap-3">
           <input
             type="checkbox"
@@ -430,31 +338,25 @@ export function SettingsForm({
             className="mt-1"
           />
           <span>
-            <span className="block font-medium">{t.published}</span>
+            <span className="block font-medium">{tr("Pagina pubblicata", "Page published")}</span>
             <span className="block text-sm text-zinc-500">
-              {t.publishedHint(slug)[0]}
-              <code>/{slug}</code>
-              {t.publishedHint(slug)[1]}
+              {tr("Quando è attiva, la tua pagina è online su", "When on, your page is live at")} <code>/{slug}</code> {tr("e accetta prenotazioni. Prima inserisci servizi, team e orari.", "and accepts bookings. Add services, team and hours first.")}
             </span>
           </span>
         </label>
-      </section>
+              </Panel>
+            ),
+          },
+        ]}
+      />
 
-      {error && (
-        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">
-          {error}
-        </p>
-      )}
+      <ErrorNote>{error}</ErrorNote>
 
       <div className="flex items-center gap-3">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-full bg-tint px-4 py-2 text-sm font-medium text-white disabled:opacity-60 ui-press hover:bg-emerald-700"
-        >
-          {pending ? t.saving : t.save}
+        <button type="submit" disabled={pending} className={BTN_PRIMARY}>
+          {pending ? tr("Salvataggio…", "Saving…") : tr("Salva impostazioni", "Save settings")}
         </button>
-        {saved && <span className="text-sm text-[var(--green)]">{t.saved}</span>}
+        {saved && <span role="status" className="text-sm font-semibold text-[var(--ok)]">{tr("Salvato ✓", "Saved ✓")}</span>}
       </div>
     </form>
   );

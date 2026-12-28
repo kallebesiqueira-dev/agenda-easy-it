@@ -43,7 +43,7 @@ export async function getDayAvailability(
 
   const { data: business } = await supabase
     .from("businesses")
-    .select("id, timezone, comped, created_at")
+    .select("id, timezone, comped, referral_comped, created_at")
     .eq("slug", query.business_slug)
     .eq("published", true)
     .maybeSingle();
@@ -60,6 +60,7 @@ export async function getDayAvailability(
     .eq("id", query.service_id)
     .eq("business_id", business.id)
     .eq("active", true)
+    .eq("item_type", "service")
     .maybeSingle();
   if (!service) throw new AvailabilityError("service_not_found");
 
@@ -77,7 +78,7 @@ export async function getDayAvailability(
 
   const weekday: Weekday = weekdayInTz(query.date, business.timezone);
 
-  const [hoursRes, shiftsRes, breaksRes, appointmentsRes] = await Promise.all([
+  const [hoursRes, shiftsRes, breaksRes, timeOffRes, appointmentsRes] = await Promise.all([
     supabase
       .from("business_hours")
       .select("opens_at, closes_at, is_closed")
@@ -95,6 +96,13 @@ export async function getDayAvailability(
       .select("professional_id, starts_at, ends_at")
       .eq("business_id", business.id)
       .eq("weekday", weekday),
+    // Feriados, férias e folgas que alcançam esta data
+    supabase
+      .from("time_off")
+      .select("professional_id, starts_at, ends_at")
+      .eq("business_id", business.id)
+      .lte("starts_on", query.date)
+      .gte("ends_on", query.date),
     // Janela do dia local: [00:00, 24:00) convertida para UTC
     (() => {
       const dayStart = zonedTimeToUtc(query.date, "00:00", business.timezone);
@@ -108,6 +116,9 @@ export async function getDayAvailability(
         .gt("ends_at", dayStart.toISOString());
     })(),
   ]);
+
+  if (timeOffRes.error) console.error("time_off query error", timeOffRes.error.code);
+  const timeOff = timeOffRes.data ?? [];
 
   const businessHour = hoursRes.data
     ? {
@@ -141,11 +152,19 @@ export async function getDayAvailability(
         ends_at: trimSeconds(b.ends_at),
       }));
 
-    const busy: MinuteInterval[] = (appointmentsRes.data ?? [])
+    const off = timeOff.filter(
+      (t) => t.professional_id === null || t.professional_id === professionalId
+    );
+    if (off.some((t) => t.starts_at === null)) continue; // dia todo bloqueado
+    const offIntervals: MinuteInterval[] = off.map((t) => ({
+      start: hhmmToMinutes(trimSeconds(t.starts_at)),
+      end: hhmmToMinutes(trimSeconds(t.ends_at)),
+    }));
+
+    const booked: MinuteInterval[] = (appointmentsRes.data ?? [])
       .filter(
         (a) =>
-          a.professional_id === professionalId &&
-          appointmentBlocksSlot({ status: a.status })
+          a.professional_id === professionalId && appointmentBlocksSlot(a)
       )
       .map((a) => {
         const start = hhmmToMinutes(
@@ -160,7 +179,7 @@ export async function getDayAvailability(
       businessHour,
       shifts,
       breaks,
-      busy,
+      busy: [...booked, ...offIntervals],
       serviceDurationMinutes: service.duration_minutes,
       nowMinutes,
     });

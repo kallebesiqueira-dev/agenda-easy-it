@@ -12,7 +12,8 @@ import { useState } from "react";
 import Link from "next/link";
 import { signInWithEmail, signUpWithEmail } from "@/app/login/auth-actions";
 import { safeNextPath } from "@/lib/safe-next";
-import type { Lang } from "@/lib/i18n";
+import { trFor, type Lang } from "@/lib/i18n";
+import { zodError } from "@/lib/i18n/messages";
 import { createSupabaseBrowserClient } from "@/lib/supabase/browser";
 import { signInSchema } from "@/lib/validation";
 
@@ -145,9 +146,7 @@ export function AuthForm({
       // I messaggi degli schemi Zod sono in italiano: per l'inglese usa il
       // messaggio generico del dizionario.
       setError(
-        lang === "it"
-          ? parsed.error.issues[0]?.message ?? t.invalid
-          : t.invalid
+        zodError(parsed.error, trFor(lang))
       );
       return;
     }
@@ -176,6 +175,7 @@ export function AuthForm({
           email: parsed.data.email,
           password: parsed.data.password,
           turnstileToken,
+          next: safeNextPath(new URLSearchParams(window.location.search).get("next")),
         });
         if ("error" in result) {
           setError(
@@ -193,7 +193,7 @@ export function AuthForm({
           setInfo(t.confirmationSent);
           return;
         }
-        window.location.assign("/dashboard");
+        window.location.assign(safeNextPath(new URLSearchParams(window.location.search).get("next")));
       }
     } finally {
       setTurnstileReset((value) => value + 1);

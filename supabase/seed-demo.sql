@@ -22,8 +22,8 @@ declare
   v_giulia uuid := 'd3333333-3333-4333-8333-333333333302';
   v_day date;
 begin
-  if v_pw = '__DEMO_PASSWORD__' or char_length(v_pw) < 8 then
-    raise exception 'Sostituisci __DEMO_PASSWORD__ con la password della demo (minimo 8 caratteri) prima di eseguire.';
+  if v_pw like '\_\_DEMO%' or char_length(v_pw) < 8 then
+    raise exception 'Sostituisci il segnaposto con la password della demo (minimo 8 caratteri) prima di eseguire.';
   end if;
 
   select id into v_user from auth.users where email = v_email;
@@ -105,6 +105,17 @@ begin
     role = 'owner',
     invite_status = 'accepted';
 
+  delete from public.membership_messages where business_id = v_business;
+  delete from public.membership_usage where business_id = v_business;
+  delete from public.membership_payments where business_id = v_business;
+  delete from public.client_memberships where business_id = v_business;
+  delete from public.membership_plans where business_id = v_business;
+  delete from public.cashback_redemptions where business_id = v_business;
+  delete from public.cashback_credits where business_id = v_business;
+  delete from public.product_stock_movements where business_id = v_business;
+  delete from public.product_sales where business_id = v_business;
+  delete from public.products where business_id = v_business;
+  delete from public.time_off where business_id = v_business;
   delete from public.payments where business_id = v_business;
   delete from public.appointments where business_id = v_business;
   delete from public.customers where business_id = v_business;
@@ -118,12 +129,15 @@ begin
   insert into public.services (id, business_id, item_type, name, description, price_minor, currency, duration_minutes) values
     (v_cut, v_business, 'service', 'Taglio + piega', 'Taglio su misura e piega.', 4500, 'EUR', 60),
     (v_colour, v_business, 'service', 'Colore', 'Colore completo, dalla diagnosi al risciacquo.', 9000, 'EUR', 120),
-    (v_nails, v_business, 'service', 'Manicure', 'Manicure curativa.', 2500, 'EUR', 45),
-    (v_oil, v_business, 'product', 'Olio capelli', 'Flacone da 50 ml, in vetrina.', 1800, 'EUR', 5);
+    (v_nails, v_business, 'service', 'Manicure', 'Manicure curativa.', 2500, 'EUR', 45);
 
-  insert into public.plans (business_id, title, description, price_minor, price_suffix, badge, sort_order) values
-    (v_business, 'Abbonamento mensile', 'Un taglio al mese, prenoti quando vuoi.', 3900, '/mese', 'Più scelto', 0),
-    (v_business, 'Porta un''amica', 'Martedì e mercoledì, −10% sul colore se venite in due.', null, '−10%', 'Promo', 1);
+  insert into public.products (id, business_id, name, description, price_minor, track_stock, stock, min_stock, sort_order) values
+    (v_oil, v_business, 'Olio capelli', 'Flacone da 50 ml.', 1800, true, 8, 3, 0),
+    ('d2222222-2222-4222-8222-222222222205', v_business, 'Shampoo delicato', 'Per lavaggi frequenti, 250 ml.', 1400, true, 2, 3, 1);
+
+  insert into public.plans (business_id, title, description, price_minor, price_suffix, badge, sort_order, features) values
+    (v_business, 'Abbonamento mensile', 'Un taglio al mese, prenoti quando vuoi.', 3900, '/mese', 'Più scelto', 0, array['1 taglio al mese', 'Piega compresa', 'Precedenza in agenda']),
+    (v_business, 'Porta un''amica', 'Martedì e mercoledì, −10% sul colore se venite in due.', null, '−10%', 'Promo', 1, '{}');
 
   insert into public.professionals (id, business_id, display_name) values
     (v_anna, v_business, 'Anna'),
@@ -173,4 +187,13 @@ begin
     (1, time '16:00', 45, 'd4444444-4444-4444-8444-444444444405'::uuid, v_giulia, v_nails, 'confirmed', 2500),
     (3, time '09:00', 120, 'd4444444-4444-4444-8444-444444444401'::uuid, v_giulia, v_colour, 'confirmed', 9000)
   ) as row(day_offset, start_at, minutes, customer_id, professional_id, service_id, status, price);
+
+  insert into public.membership_plans (id, business_id, name, description, price_minor, period_months, included_services, benefits) values
+    ('d5555555-5555-4555-8555-555555555501', v_business, 'Piega ogni settimana', 'Quattro pieghe al mese.', 5900, 1, 4, array['4 pieghe al mese', '10% sui prodotti']);
+
+  insert into public.client_memberships (id, business_id, customer_id, plan_id, price_minor, period_months, included_services, started_at, next_due_date, recorded_by) values
+    ('d6666666-6666-4666-8666-666666666601', v_business, 'd4444444-4444-4444-8444-444444444404', 'd5555555-5555-4555-8555-555555555501', 5900, 1, 4, v_day - 20, v_day + 10, v_user);
+
+  insert into public.membership_payments (business_id, membership_id, due_date, amount_due_minor, amount_paid_minor, paid_at, method, status, recorded_by) values
+    (v_business, 'd6666666-6666-4666-8666-666666666601', v_day - 20, 5900, 5900, (v_day - 20)::timestamptz, 'carta', 'paid', v_user);
 end $$;

@@ -20,6 +20,8 @@ const eslintConfig = defineConfig([
     ".next/**",
     // Output alternativi del workaround NEXT_DIST_DIR (.next-dev, .next-ci, .next-ctrl…)
     ".next-*/**",
+    // React Bits: codice di terzi, copiato dal sito ufficiale.
+    "src/components/reactbits/*.jsx",
     "out/**",
     "build/**",
     "next-env.d.ts",

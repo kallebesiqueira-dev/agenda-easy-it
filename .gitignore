@@ -48,7 +48,7 @@ next-env.d.ts
 
 dev.log
 
-# gerados pelo next dev / Claude
+# generati da next dev
 AGENTS.md
 CLAUDE.md
 e2e-artifacts/

@@ -1,14 +1,12 @@
 "use server";
 
 /**
- * Team e turni. I professionisti non vengono eliminati (FK restrict sulle
- * prenotazioni) — solo disattivati. I turni possono essere rimossi liberamente:
- * le prenotazioni già create conservano l'orario congelato.
+ * Equipe e turnos. Profissionais não são excluídos (FK restrict em
+ * agendamentos) — apenas desativados. Turnos podem ser removidos livremente:
+ * agendamentos já criados guardam o horário congelado.
  */
 
 import { revalidatePath } from "next/cache";
-import { actionMessages, zodError } from "@/lib/i18n/messages";
-import { getLang } from "@/lib/i18n/server";
 import { getCurrentBusiness } from "@/lib/panel/current-business";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
 import {
@@ -16,34 +14,36 @@ import {
   shiftInputSchema,
   uuidSchema,
 } from "@/lib/validation";
+import { getT } from "@/lib/i18n/server";
+import { zodError } from "@/lib/i18n/messages";
 
 export async function saveProfessional(input: {
   id?: string;
   display_name: string;
   active: boolean;
   image_path?: string | null;
-}): Promise<{ error?: string }> {
-  const lang = await getLang();
-  const t = actionMessages(lang);
+}): Promise<{ error?: string; id?: string }> {
+  const tr = await getT();
   const parsed = professionalInputSchema
     .extend({ id: uuidSchema.optional() })
     .safeParse(input);
   if (!parsed.success) {
-    return { error: zodError(parsed.error.issues[0]?.message, lang, t.invalidData) };
+    return { error: zodError(parsed.error, tr) };
   }
 
   const ctx = await getCurrentBusiness();
-  if (!ctx) return { error: t.sessionExpired };
+  if (!ctx) return { error: tr("Sessione scaduta.", "Session expired.") };
 
   if (
     parsed.data.image_path &&
     !parsed.data.image_path.startsWith(`${ctx.business.id}/`)
   ) {
-    return { error: t.imageInvalid };
+    return { error: tr("Immagine non valida.", "Invalid image.") };
   }
 
   const supabase = await createSupabaseServerClient();
   const { id, ...fields } = parsed.data;
+  let savedId = id;
 
   if (id) {
     const { error } = await supabase
@@ -53,7 +53,7 @@ export async function saveProfessional(input: {
       .eq("business_id", ctx.business.id);
     if (error) {
       console.error("saveProfessional error", error);
-      return { error: t.saveFailed };
+      return { error: tr("Salvataggio non riuscito. Riprova.", "Couldn't save. Please try again.") };
     }
   } else {
     const { data: created, error } = await supabase
@@ -63,12 +63,13 @@ export async function saveProfessional(input: {
       .single();
     if (error || !created) {
       console.error("saveProfessional error", error);
-      return { error: t.saveFailed };
+      return { error: tr("Salvataggio non riuscito. Riprova.", "Couldn't save. Please try again.") };
     }
+    savedId = created.id;
 
-    // Turni iniziali che rispecchiano l'orario di apertura (o il default
-    // lun–sab 09–18 se non ancora salvato) — senza di questo il professionista
-    // non genera nessun orario disponibile e la pagina pubblica resta vuota.
+    // Turnos iniciais espelhando o horário de funcionamento (ou padrão
+    // seg–sáb 09–18 se ainda não salvo) — sem isso o profissional não
+    // gera nenhum horário disponível e a página pública fica vazia.
     const { data: hours } = await supabase
       .from("business_hours")
       .select("weekday, opens_at, closes_at, is_closed")
@@ -98,7 +99,8 @@ export async function saveProfessional(input: {
   }
 
   revalidatePath("/app/professionals");
-  return {};
+  revalidatePath(`/${ctx.business.slug}`); // página pública (ISR)
+  return { id: savedId };
 }
 
 export async function addShift(input: {
@@ -107,29 +109,28 @@ export async function addShift(input: {
   starts_at: string;
   ends_at: string;
 }): Promise<{ error?: string }> {
-  const lang = await getLang();
-  const t = actionMessages(lang);
+  const tr = await getT();
   const parsedId = uuidSchema.safeParse(input.professional_id);
   const parsedShift = shiftInputSchema.safeParse(input);
   if (!parsedId.success || !parsedShift.success) {
     return {
-      error: zodError(parsedShift.error?.issues[0]?.message, lang, t.invalidData),
+      error: zodError(parsedShift.error, tr),
     };
   }
 
   const ctx = await getCurrentBusiness();
-  if (!ctx) return { error: t.sessionExpired };
+  if (!ctx) return { error: tr("Sessione scaduta.", "Session expired.") };
 
   const supabase = await createSupabaseServerClient();
 
-  // La FK non garantisce lo stesso tenant: verifica che il professionista sia di questa attività
+  // FK não garante mesmo tenant: confere que o profissional é deste negócio
   const { data: professional } = await supabase
     .from("professionals")
     .select("id")
     .eq("id", parsedId.data)
     .eq("business_id", ctx.business.id)
     .maybeSingle();
-  if (!professional) return { error: t.professionalNotFound };
+  if (!professional) return { error: tr("Professionista non trovato.", "Professional not found.") };
 
   const { error } = await supabase.from("professional_shifts").insert({
     ...parsedShift.data,
@@ -138,7 +139,7 @@ export async function addShift(input: {
   });
   if (error) {
     console.error("addShift error", error);
-    return { error: t.addShiftFailed };
+    return { error: tr("Non riesco ad aggiungere il turno.", "Couldn't add the shift.") };
   }
 
   revalidatePath("/app/professionals");
@@ -148,13 +149,12 @@ export async function addShift(input: {
 export async function deleteShift(
   shiftId: string
 ): Promise<{ error?: string }> {
-  const lang = await getLang();
-  const t = actionMessages(lang);
+  const tr = await getT();
   const parsed = uuidSchema.safeParse(shiftId);
-  if (!parsed.success) return { error: t.invalidData };
+  if (!parsed.success) return { error: tr("Dati non validi.", "Invalid data.") };
 
   const ctx = await getCurrentBusiness();
-  if (!ctx) return { error: t.sessionExpired };
+  if (!ctx) return { error: tr("Sessione scaduta.", "Session expired.") };
 
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase
@@ -164,7 +164,7 @@ export async function deleteShift(
     .eq("business_id", ctx.business.id);
   if (error) {
     console.error("deleteShift error", error);
-    return { error: t.removeShiftFailed };
+    return { error: tr("Non riesco a togliere il turno.", "Couldn't remove the shift.") };
   }
 
   revalidatePath("/app/professionals");

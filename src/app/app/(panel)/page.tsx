@@ -1,346 +1,416 @@
-import { IconCalendar, IconCheck, IconChevronLeft, IconChevronRight } from "@/components/icons";
-import { PageHero } from "@/components/page-hero";
+import { redirect } from "next/navigation";
 import Link from "next/link";
-import type { AppointmentStatus } from "@/types/database";
-import {
-  formatTimeInTz,
-  shiftDateISO,
-  todayInTz,
-  zonedTimeToUtc,
-} from "@/lib/dates";
-import { intlLocale, type Lang } from "@/lib/i18n";
-import { getLang } from "@/lib/i18n/server";
+import { headers } from "next/headers";
+import { IconCalendar, IconChart, IconCheckCircle, IconChevronLeft, IconChevronRight, IconClock } from "@/components/icons";
+import { PageHero } from "@/components/page-hero";
+import { BTN_GHOST, BTN_ICON, Panel, StatGrid, StatTile, TAB_BASE, TAB_OFF, TAB_ON } from "@/components/panel/ui";
+import { AGENDA_COLORS, type AgendaView, agendaRange, colorIndex, daysBetween, occupancyPercent } from "@/lib/agenda-view";
+import { toMinutes, weekDays } from "@/lib/agenda-week";
+import { formatTimeInTz, todayInTz, zonedTimeToUtc } from "@/lib/dates";
 import { formatEUR } from "@/lib/money";
 import { getCurrentBusiness } from "@/lib/panel/current-business";
+import { mediaUrl } from "@/lib/storage";
+import { fetchAll } from "@/lib/supabase/fetch-all";
 import { createSupabaseServerClient } from "@/lib/supabase/server";
-import { DayAgenda } from "./day-agenda";
+import type { AppointmentStatus } from "@/types/database";
 import type { AppointmentCardData } from "./appointment-card";
+import { DayAgenda } from "./day-agenda";
+import { ManualBooking } from "./manual-booking";
+import { WeekGrid, type WeekItem } from "./week-grid";
+import { WhatsappReminders } from "./whatsapp-reminders";
+import { plural } from "@/lib/plural";
+import { getT } from "@/lib/i18n/server";
+import { perLang, type Tr } from "@/lib/i18n";
 
 interface Props {
-  searchParams: Promise<{ date?: string }>;
+  searchParams: Promise<{ date?: string; pro?: string; view?: string }>;
 }
 
-const COPY: Record<
-  Lang,
-  {
-    weekdays: string[];
-    prevMonth: string;
-    nextMonth: string;
-    confirmed: string;
-    freeDay: string;
-    prevDay: string;
-    nextDay: string;
-    today: string;
-    empty: string;
-    metrics: { today: string; expected: string; open: string };
-    greeting: (name: string) => string;
-    greetingSub: string;
-  }
-> = {
-  it: {
-    weekdays: ["dom", "lun", "mar", "mer", "gio", "ven", "sab"],
-    prevMonth: "Mese precedente",
-    nextMonth: "Mese successivo",
-    confirmed: "confermate",
-    freeDay: "giorno libero",
-    prevDay: "Giorno precedente",
-    nextDay: "Giorno successivo",
-    today: "Oggi",
-    empty: "Nessuna prenotazione in questo giorno. Condividi la pagina per riceverne.",
-    metrics: { today: "Confermate oggi", expected: "Previsto oggi", open: "In agenda" },
-    greeting: (name) => `Ciao ${name},`,
-    greetingSub: "ecco la tua agenda di oggi",
-  },
-  en: {
-    weekdays: ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"],
-    prevMonth: "Previous month",
-    nextMonth: "Next month",
-    confirmed: "confirmed",
-    freeDay: "free day",
-    prevDay: "Previous day",
-    nextDay: "Next day",
-    today: "Today",
-    empty: "No bookings on this day. Share your page to start receiving them.",
-    metrics: { today: "Confirmed today", expected: "Expected today", open: "On the agenda" },
-    greeting: (name) => `Hi ${name},`,
-    greetingSub: "here's today's agenda",
-  },
-};
+interface Row {
+  id: string;
+  starts_at: string;
+  ends_at: string;
+  status: AppointmentStatus;
+  service_price_minor: number | null;
+  professional_id: string;
+  customer: { name: string; phone: string } | null;
+  service: { name: string } | null;
+  professional: { display_name: string } | null;
+}
+
+interface TeamMember {
+  id: string;
+  display_name: string;
+  image_path: string | null;
+}
+
+const VIEWS = perLang((tr: Tr): { key: AgendaView; label: string }[] => ([
+  { key: "giorno", label: tr("Giorno", "Day") },
+  { key: "settimana", label: tr("Settimana", "Week") },
+  { key: "mese", label: tr("Mese", "Month") },
+]));
+
+/** Sem escolha: um dia pedido abre o dia; no computador, a semana; no celular, o dia. */
+async function resolveView(view: string | undefined, hasDate: boolean, tr: Tr): Promise<AgendaView> {
+  const chosen = VIEWS(tr).find((v) => v.key === view)?.key;
+  if (chosen) return chosen;
+  if (hasDate) return "giorno";
+  return /Mobi|Android|iPhone/i.test((await headers()).get("user-agent") ?? "") ? "giorno" : "settimana";
+}
 
 export default async function AgendaPage({ searchParams }: Props) {
-  const ctx = (await getCurrentBusiness())!; // il layout garantisce
+  const tr = await getT();
+  const ctx = await getCurrentBusiness();
+  if (!ctx) redirect("/app/onboarding");
   const { business } = ctx;
-  const lang = await getLang();
-  const t = COPY[lang];
-  const locale = intlLocale(lang);
+  const tz = business.timezone;
 
   const sp = await searchParams;
-  const todayISO = todayInTz(business.timezone);
-  const dateISO = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "")
-    ? sp.date!
-    : todayISO;
-
-  const dayStart = zonedTimeToUtc(dateISO, "00:00", business.timezone);
-  const dayEnd = new Date(dayStart.getTime() + 24 * 60 * 60 * 1000);
-
-  // --- Calendário mensal: contagem de confirmados por dia ---
-  const [yy, mm] = dateISO.split("-").map(Number);
-  const pad = (n: number) => String(n).padStart(2, "0");
-  const daysInMonth = new Date(Date.UTC(yy, mm, 0)).getUTCDate();
-  const firstWeekday = new Date(Date.UTC(yy, mm - 1, 1, 12)).getUTCDay(); // 0=dom
-  const prevMonthISO =
-    mm === 1 ? `${yy - 1}-12-01` : `${yy}-${pad(mm - 1)}-01`;
-  const nextMonthISO =
-    mm === 12 ? `${yy + 1}-01-01` : `${yy}-${pad(mm + 1)}-01`;
-  const monthStart = zonedTimeToUtc(`${yy}-${pad(mm)}-01`, "00:00", business.timezone);
-  const monthEnd = zonedTimeToUtc(nextMonthISO, "00:00", business.timezone);
+  const todayISO = todayInTz(tz);
+  const hasDate = /^\d{4}-\d{2}-\d{2}$/.test(sp.date ?? "");
+  const dateISO = hasDate ? sp.date! : todayISO;
+  const view = await resolveView(sp.view, hasDate, tr);
+  const range = agendaRange(view, dateISO);
+  const month = agendaRange("mese", dateISO);
+  const days = daysBetween(range.from, range.to);
 
   const supabase = await createSupabaseServerClient();
 
-  // Le due query (mese per il calendario + giorno per le card) non dipendono
-  // l'una dall'altra: in parallelo si risparmia un round-trip al database.
-  const [{ data: monthAppointments }, { data: appointments }] =
-    await Promise.all([
-      supabase
-        .from("appointments")
-        .select("starts_at, status")
-        .eq("business_id", business.id)
-        .eq("status", "confirmed")
-        .gte("starts_at", monthStart.toISOString())
-        .lt("starts_at", monthEnd.toISOString()),
-      supabase
-        .from("appointments")
-        .select(
-          `id, starts_at, ends_at, status, service_price_minor,
-       customer:customers(name, phone),
-       service:services(name),
-       professional:professionals(display_name)`
-        )
-        .eq("business_id", business.id)
-        .gte("starts_at", dayStart.toISOString())
-        .lt("starts_at", dayEnd.toISOString())
-        .order("starts_at"),
-    ]);
+  // Funcionário: só a própria agenda (a RLS já garante; o filtro deixa
+  // explícito e usa o índice por profissional). Sem vínculo, nada aparece.
+  const ownProfessionalId = ctx.isManager
+    ? null
+    : (ctx.professional?.id ?? "00000000-0000-0000-0000-000000000000");
 
-  const dayKeyFmt = new Intl.DateTimeFormat("en-CA", {
-    timeZone: business.timezone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  });
-  const dayCounts = new Map<string, { confirmed: number }>();
-  for (const a of monthAppointments ?? []) {
-    const key = dayKeyFmt.format(new Date(a.starts_at));
-    const c = dayCounts.get(key) ?? { confirmed: 0 };
-    c.confirmed += 1;
-    dayCounts.set(key, c);
+  // Responsável: vê a equipe toda e pode filtrar por profissional (?pro=).
+  const [teamRes, servicesRes] = ctx.isManager
+    ? await Promise.all([
+        supabase
+          .from("professionals")
+          .select("id, display_name, image_path")
+          .eq("business_id", business.id)
+          .is("archived_at", null)
+          .order("display_name"),
+        supabase
+          .from("services")
+          .select("id, name, price_minor, duration_minutes")
+          .eq("business_id", business.id)
+          .eq("active", true)
+          .eq("item_type", "service")
+          .order("name"),
+      ])
+    : [{ data: null }, { data: null }];
+  const team = (teamRes.data ?? []) as TeamMember[];
+  const teamServices = (servicesRes.data ?? []) as {
+    id: string; name: string; price_minor: number | null; duration_minutes: number;
+  }[];
+  const proFilter = ctx.isManager && team.some((t) => t.id === sp.pro) ? sp.pro! : null;
+  const filterProfessionalId = ownProfessionalId ?? proFilter;
+
+  const href = (over: { date?: string; pro?: string | null; view?: AgendaView }) => {
+    const pro = over.pro === undefined ? proFilter : over.pro;
+    return `/app?view=${over.view ?? view}&date=${over.date ?? dateISO}${pro ? `&pro=${pro}` : ""}`;
+  };
+
+  const appointmentsPage = (from: number, to: number) => {
+    let query = supabase
+      .from("appointments")
+      .select(
+        `id, starts_at, ends_at, status, service_price_minor, professional_id,
+         customer:customers(name, phone),
+         service:services(name),
+         professional:professionals(display_name)`
+      )
+      .eq("business_id", business.id)
+      .gte("starts_at", zonedTimeToUtc(range.from, "00:00", tz).toISOString())
+      .lt("starts_at", zonedTimeToUtc(range.to, "00:00", tz).toISOString())
+      .order("starts_at")
+      .order("id");
+    if (filterProfessionalId) query = query.eq("professional_id", filterProfessionalId);
+    return query.range(from, to);
+  };
+  // Calendário do mês: só data e situação.
+  const monthPage = (from: number, to: number) => {
+    let query = supabase
+      .from("appointments")
+      .select("id, starts_at")
+      .eq("business_id", business.id)
+      .in("status", ["confirmed", "completed"])
+      .gte("starts_at", zonedTimeToUtc(month.from, "00:00", tz).toISOString())
+      .lt("starts_at", zonedTimeToUtc(month.to, "00:00", tz).toISOString())
+      .order("starts_at")
+      .order("id");
+    if (filterProfessionalId) query = query.eq("professional_id", filterProfessionalId);
+    return query.range(from, to);
+  };
+  let shiftsQuery = supabase
+    .from("professional_shifts")
+    .select("weekday, starts_at, ends_at, professional:professionals!inner(active)")
+    .eq("business_id", business.id)
+    .eq("professional.active", true);
+  if (filterProfessionalId) shiftsQuery = shiftsQuery.eq("professional_id", filterProfessionalId);
+
+  const [rows, monthRows, { data: shifts }, { data: hours }] = await Promise.all([
+    fetchAll<Row>(appointmentsPage),
+    view === "settimana" ? Promise.resolve([]) : fetchAll<{ starts_at: string }>(monthPage),
+    shiftsQuery,
+    view === "settimana"
+      ? supabase.from("business_hours").select("opens_at, closes_at").eq("business_id", business.id).eq("is_closed", false)
+      : Promise.resolve({ data: null }),
+  ]);
+
+  const dayFmt = new Intl.DateTimeFormat("en-CA", { timeZone: tz, year: "numeric", month: "2-digit", day: "2-digit" });
+  const cards: AppointmentCardData[] = rows.map((r) => ({
+    id: r.id,
+    timeRange: `${formatTimeInTz(r.starts_at, tz)} – ${formatTimeInTz(r.ends_at, tz)}`,
+    dateISO: dayFmt.format(new Date(r.starts_at)),
+    professionalId: r.professional_id,
+    customerName: r.customer?.name ?? "—",
+    customerPhone: r.customer?.phone ?? "",
+    serviceName: r.service?.name ?? "—",
+    professionalName: r.professional?.display_name ?? "—",
+    status: r.status,
+    priceLabel: r.service_price_minor != null ? formatEUR(r.service_price_minor) : "",
+  }));
+
+  // --- Números do período mostrado ---
+  const booked = rows.filter((r) => r.status === "confirmed" || r.status === "completed");
+  const bookedMinutes = booked.reduce((sum, r) => sum + (Date.parse(r.ends_at) - Date.parse(r.starts_at)) / 60_000, 0);
+  const occupancy = occupancyPercent((shifts ?? []) as { weekday: number; starts_at: string; ends_at: string }[], days, bookedMinutes);
+  const count = (status: AppointmentStatus) => rows.filter((r) => r.status === status).length;
+
+  // --- Cores: pela pessoa; com uma só na agenda, pelo serviço. ---
+  const byPerson = team.length > 1;
+  const colors = byPerson
+    ? colorIndex(team.map((t) => t.id))
+    : colorIndex([...teamServices.map((s) => s.name), ...cards.map((c) => c.serviceName)]);
+
+  const weekItems: WeekItem[] =
+    view !== "settimana"
+      ? []
+      : cards
+          .filter((c) => c.status !== "cancelled")
+          .map((card) => {
+            const [start, end] = card.timeRange.split(" – ").map(toMinutes);
+            return {
+              card,
+              start,
+              end: end > start ? end : 24 * 60, // passou da meia-noite
+              color: colors.get(byPerson ? card.professionalId : card.serviceName) ?? 0,
+            };
+          });
+
+  const dayCounts = new Map<string, number>();
+  for (const a of monthRows) {
+    const key = dayFmt.format(new Date(a.starts_at));
+    dayCounts.set(key, (dayCounts.get(key) ?? 0) + 1);
   }
 
-  const monthLabel = new Intl.DateTimeFormat(locale, {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(yy, mm - 1, 1, 12)));
-
-  const cards: AppointmentCardData[] = (appointments ?? []).map((a) => {
-    const rec = a as unknown as {
-      id: string;
-      starts_at: string;
-      ends_at: string;
-      status: AppointmentStatus;
-      service_price_minor: number;
-      customer: { name: string; phone: string } | null;
-      service: { name: string } | null;
-      professional: { display_name: string } | null;
-    };
-    return {
-      id: rec.id,
-      timeRange: `${formatTimeInTz(rec.starts_at, business.timezone)} – ${formatTimeInTz(rec.ends_at, business.timezone)}`,
-      customerName: rec.customer?.name ?? "—",
-      customerPhone: rec.customer?.phone ?? "",
-      serviceName: rec.service?.name ?? "—",
-      professionalName: rec.professional?.display_name ?? "—",
-      status: rec.status,
-      priceLabel: formatEUR(rec.service_price_minor),
-    };
-  });
-
-  const dateLabel = new Intl.DateTimeFormat(locale, {
-    weekday: "long",
-    day: "2-digit",
-    month: "long",
-    timeZone: business.timezone,
-  }).format(zonedTimeToUtc(dateISO, "12:00", business.timezone));
-
-  const confirmedToday = cards.filter((c) => c.status === "confirmed").length;
-  const expectedMinor = (appointments ?? []).reduce((sum, row) => {
-    if (row.status === "confirmed" || row.status === "completed") {
-      return sum + row.service_price_minor;
-    }
-    return sum;
-  }, 0);
-
-  const metrics = [
-    { label: t.metrics.today, value: String(confirmedToday), Icon: IconCheck, highlight: false },
-    { label: t.metrics.open, value: String(cards.length), Icon: IconCalendar, highlight: false },
-    { label: t.metrics.expected, value: formatEUR(expectedMinor), Icon: null, highlight: true },
-  ];
+  const teamOptions = team.map((t) => ({ id: t.id, name: t.display_name }));
+  const shareHref = !business.published
+    ? null
+    : !ctx.isManager && ctx.professional?.slug
+      ? `/${business.slug}/${ctx.professional.slug}`
+      : `/${business.slug}`;
+  const calendar = { month: month.from, days: daysBetween(month.from, month.to), counts: dayCounts, dateISO, todayISO };
+  const inPeriod = { giorno: tr("nel giorno", "on the day"), settimana: tr("in settimana", "in the week"), mese: tr("nel mese", "in the month") }[view];
+  const containsToday = range.from <= todayISO && todayISO < range.to;
 
   return (
-    <div className="space-y-6">
-      {/* Riga 1 — saluto (hero) + metriche, come nel mockup */}
-      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <PageHero title={t.greeting(business.name)} subtitle={t.greetingSub} />
-        <div className="grid grid-cols-3 gap-2 sm:gap-3">
-          {metrics.map((m) => (
-            <div
-              key={m.label}
-              data-hover
-              className={`flex min-h-[112px] flex-col justify-between rounded-[20px] p-3.5 sm:p-5 ${
-                m.highlight ? "bg-[var(--tint-soft)]" : "bg-card"
-              }`}
-            >
-              <div className="flex items-start justify-between gap-1.5">
-                <p
-                  className={`min-w-0 truncate text-[19px] leading-none font-bold tracking-[-0.03em] tabular-nums sm:text-[28px] ${
-                    m.highlight ? "text-[var(--tint-deep)]" : ""
-                  }`}
-                >
-                  {m.value}
-                </p>
-                <span
-                  className={`hidden size-8 shrink-0 place-items-center rounded-[10px] text-[14px] font-bold sm:grid ${
-                    m.highlight ? "bg-[var(--accent)] text-[var(--on-tint)]" : "bg-[var(--tint-soft)] text-[var(--tint)]"
-                  }`}
-                >
-                  {m.Icon ? <m.Icon size={17} /> : "€"}
-                </span>
-              </div>
-              <p
-                className={`text-[11px] leading-snug sm:text-[13px] ${
-                  m.highlight ? "font-medium text-[var(--tint)]" : "text-[var(--label-2)]"
-                }`}
+    <div className="space-y-4">
+      <PageHero
+        title={ctx.isManager ? tr("Agenda", "Calendar") : tr("La mia agenda", "My calendar")}
+        subtitle={ctx.isManager ? tr("Gli appuntamenti del tuo team", "Your team's appointments") : tr("I tuoi appuntamenti", "Your appointments")}
+        action={
+          ctx.isManager && (
+            <ManualBooking
+              key={`${dateISO}-${proFilter ?? "all"}`}
+              professionals={teamOptions}
+              services={teamServices.map((s) => ({
+                id: s.id,
+                name: s.name,
+                priceMinor: s.price_minor,
+                durationMinutes: s.duration_minutes,
+              }))}
+              defaultDate={dateISO}
+              defaultProfessionalId={proFilter}
+            />
+          )
+        }
+      />
+
+      <StatGrid>
+        <StatTile icon={IconCalendar} label={tr(`Confermati ${inPeriod}`, `Confirmed ${inPeriod}`)} value={count("confirmed")} />
+        <StatTile icon={IconCheckCircle} tone="ok" label={tr(`Conclusi ${inPeriod}`, `Completed ${inPeriod}`)} value={count("completed")} />
+        <StatTile icon={IconChart} tone="info" label={tr(`Previsto ${inPeriod}`, `Expected ${inPeriod}`)} value={formatEUR(booked.reduce((s, r) => s + (r.service_price_minor ?? 0), 0))} />
+        <StatTile icon={IconClock} tone="warn" label={tr("Turni occupati", "Shifts filled")} value={occupancy == null ? "—" : `${occupancy}%`} />
+      </StatGrid>
+
+      {/* Barra da agenda: período, data e equipe */}
+      <div className="space-y-2">
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex min-w-0 flex-1 items-center gap-1.5 sm:flex-none">
+            <Link href={href({ date: range.prev })} aria-label={tr("Periodo precedente", "Previous period")} className={BTN_ICON}><IconChevronLeft size={18} /></Link>
+            <h3 className="min-w-0 flex-1 truncate px-1 text-center text-[15px] font-bold first-letter:uppercase sm:min-w-56 sm:text-[16px]">
+              {periodLabel(view, range.from, range.to, tr)}
+            </h3>
+            <Link href={href({ date: range.next })} aria-label={tr("Periodo successivo", "Next period")} className={BTN_ICON}><IconChevronRight size={18} /></Link>
+          </div>
+          {!containsToday && <Link href={href({ date: todayISO })} className={BTN_GHOST}>{tr("Oggi", "Today")}</Link>}
+          <nav aria-label={tr("Vista dell'agenda", "Calendar view")} className="flex w-full gap-1 rounded-full bg-[var(--tint-soft)] p-1 sm:ml-auto sm:w-auto">
+            {VIEWS(tr).map((v) => (
+              <Link
+                key={v.key}
+                href={href({ view: v.key })}
+                aria-current={v.key === view ? "page" : undefined}
+                className={`ui-press flex min-h-10 flex-1 items-center justify-center rounded-full px-6 text-sm font-semibold ${v.key === view ? TAB_ON : "text-[var(--ink-soft)]"}`}
               >
-                {m.label}
-              </p>
-            </div>
-          ))}
+                {v.label}
+              </Link>
+            ))}
+          </nav>
         </div>
+
+        {team.length > 1 && (
+          <nav aria-label={tr("Filtra per professionista", "Filter by professional")} className="no-scrollbar -mx-1 flex gap-2 overflow-x-auto px-1 py-1">
+            <Link href={href({ pro: null })} aria-current={proFilter ? undefined : "page"} className={`${TAB_BASE} ${proFilter ? TAB_OFF : TAB_ON}`}>{tr("Tutti", "All")}</Link>
+            {team.map((t) => (
+              <Link key={t.id} href={href({ pro: t.id })} aria-current={proFilter === t.id ? "page" : undefined} className={`${TAB_BASE} ${t.image_path ? "pl-1.5" : ""} ${proFilter === t.id ? TAB_ON : TAB_OFF}`}>
+                {t.image_path && (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={mediaUrl(t.image_path)!} alt="" className="size-8 rounded-full object-cover" />
+                )}
+                <span aria-hidden className="size-2.5 rounded-full ring-2 ring-[var(--surface)]" style={{ background: AGENDA_COLORS[colors.get(t.id) ?? 0].bar }} />
+                {t.display_name}
+              </Link>
+            ))}
+          </nav>
+        )}
       </div>
 
-      {/* Riga 2 — calendario + agenda del giorno */}
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:items-start">
-      {/* Calendário mensal (data-still: niente tilt, è un'area interattiva) */}
-      <section data-still className="rounded-[22px] bg-card p-4 sm:p-6">
-        <div className="mb-4 flex items-center justify-between">
-          <h3 className="ios-title2 capitalize">
-            {monthLabel}
-          </h3>
-          <div className="flex items-center gap-1">
-            <Link href={`/app?date=${prevMonthISO}`} className="ui-press grid size-11 place-items-center rounded-full text-zinc-600 hover:bg-tint/5 hover:text-zinc-900" aria-label={t.prevMonth}>
-              <IconChevronLeft />
-            </Link>
-            <Link href={`/app?date=${nextMonthISO}`} className="ui-press grid size-11 place-items-center rounded-full text-zinc-600 hover:bg-tint/5 hover:text-zinc-900" aria-label={t.nextMonth}>
-              <IconChevronRight />
-            </Link>
+      {view === "settimana" && (
+        <>
+        <WeekGrid
+          days={weekDays(dateISO)}
+          items={weekItems}
+          open={((hours ?? []) as { opens_at: string; closes_at: string }[]).map((h) => ({ start: toMinutes(h.opens_at), end: toMinutes(h.closes_at) }))}
+          todayISO={todayISO}
+          dayHref={href({ view: "giorno", date: "GIORNO" })}
+          showProfessional={byPerson && !proFilter}
+          canManage={ctx.isManager}
+          team={teamOptions}
+        />
+        {containsToday && (
+          <WhatsappReminders business={business} viewingISO={todayISO} todayISO={todayISO} professionalId={filterProfessionalId} />
+        )}
+        </>
+      )}
+
+      {view === "mese" && (
+        <Panel>
+          <MonthCalendar {...calendar} large href={(d) => href({ view: "giorno", date: d })} />
+        </Panel>
+      )}
+
+      {view === "giorno" && (
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start">
+          <Panel flush title={tr("Appuntamenti del giorno", "Appointments of the day")} icon={IconClock}>
+            <DayAgenda
+              key={dateISO}
+              canManage={ctx.isManager}
+              cards={cards}
+              team={teamOptions}
+              empty={
+                business.published
+                  ? tr("Nessun appuntamento in questo giorno. Condividi la tua pagina per iniziare a riceverli.", "No appointments on this day. Share your page to start getting them.")
+                  : tr("Nessun appuntamento in questo giorno. Pubblica la tua pagina dalle Impostazioni per iniziare a riceverli.", "No appointments on this day. Publish your page in Settings to start getting them.")
+              }
+              shareHref={shareHref}
+            />
+          </Panel>
+          <div className="space-y-4">
+            <WhatsappReminders business={business} viewingISO={dateISO} todayISO={todayISO} professionalId={filterProfessionalId} />
+            <Panel title={<span className="inline-block first-letter:uppercase">{monthLabel(month.from, tr)}</span>} icon={IconCalendar}>
+              <MonthCalendar {...calendar} href={(d) => href({ view: "giorno", date: d })} />
+            </Panel>
           </div>
         </div>
+      )}
+    </div>
+  );
+}
 
-        <div className="grid grid-cols-7 gap-1 text-center ios-caption font-semibold text-[var(--label-2)] uppercase">
-          {t.weekdays.map((d) => (
-            <span key={d} className="py-1.5">
-              {d}
-            </span>
-          ))}
-        </div>
-        <div key={`${yy}-${mm}`} className="ui-month grid grid-cols-7 gap-1">
-          {Array.from({ length: firstWeekday }).map((_, i) => (
-            <span key={`pad-${i}`} />
-          ))}
-          {Array.from({ length: daysInMonth }, (_, i) => {
-            const dISO = `${yy}-${pad(mm)}-${pad(i + 1)}`;
-            const counts = dayCounts.get(dISO);
-            const isSelected = dISO === dateISO;
-            const isToday = dISO === todayISO;
-            return (
-              <Link
-                key={dISO}
-                href={`/app?date=${dISO}`}
-                aria-current={isSelected ? "date" : undefined}
-                className={`ui-press relative flex min-h-12 flex-col items-center justify-center gap-1 rounded-[14px] text-[17px] tabular-nums sm:min-h-14 ${
-                  isSelected
-                    ? "bg-tint text-white"
-                    : isToday
-                      ? "bg-[var(--tint-soft)] text-[var(--tint)] ring-1 ring-[var(--tint)]/30 hover:bg-[var(--tint-soft)]"
-                      : "hover:bg-zinc-100"
-                }`}
-              >
-                <span className={counts || isSelected || isToday ? "font-semibold" : "text-zinc-500"}>
-                  {i + 1}
-                </span>
-                {counts && counts.confirmed > 0 ? (
-                  <span
-                    className={`min-w-4 rounded-full px-1 text-[10px] leading-4 font-bold ${
-                      isSelected
-                        ? "bg-white/25 text-white"
-                        : "bg-[var(--green-bg)] text-[var(--green)]"
-                    }`}
-                  >
-                    {counts.confirmed}
+/** Mês em grade, com a quantidade de horários de cada dia. */
+async function MonthCalendar({
+  days,
+  counts,
+  dateISO,
+  todayISO,
+  href,
+  large = false,
+}: {
+  days: string[];
+  counts: Map<string, number>;
+  dateISO: string;
+  todayISO: string;
+  href: (dateISO: string) => string;
+  large?: boolean;
+}) {
+  const tr = await getT();
+  const offset = (new Date(`${days[0]}T12:00:00Z`).getUTCDay() + 6) % 7; // semana começa na segunda
+  return (
+    <div>
+      <div className="grid grid-cols-7 gap-1 text-center text-[12px] font-semibold text-[var(--label-2)]">
+        {[tr("Lun", "Mon"), tr("Mar", "Tue"), tr("Mer", "Wed"), tr("Gio", "Thu"), tr("Ven", "Fri"), tr("Sab", "Sat"), tr("Dom", "Sun")].map((d) => <span key={d} className="py-1.5">{d}</span>)}
+      </div>
+      <div className={`grid grid-cols-7 ${large ? "gap-1 sm:gap-2" : "gap-1"}`}>
+        {Array.from({ length: offset }, (_, i) => <span key={i} />)}
+        {days.map((d) => {
+          const n = counts.get(d) ?? 0;
+          const selected = !large && d === dateISO;
+          const today = d === todayISO;
+          return (
+            <Link
+              key={d}
+              href={href(d)}
+              aria-current={selected ? "date" : undefined}
+              aria-label={tr(`Giorno ${Number(d.slice(8))}, ${plural(n, tr("appuntamento", "appointment"), tr("appuntamenti", "appointments"))}`, `Day ${Number(d.slice(8))}, ${plural(n, tr("appuntamento", "appointment"), tr("appuntamenti", "appointments"))}`)}
+              className={`ui-press flex flex-col tabular-nums ${
+                large
+                  ? "min-h-16 items-center justify-center gap-1 rounded-[14px] border border-[var(--border)] sm:min-h-24 sm:items-start sm:justify-between sm:p-2.5"
+                  : "min-h-11 items-center justify-center rounded-[12px]"
+              } ${selected ? "bg-tint text-white" : today ? "bg-[var(--tint-soft)] text-[var(--tint-deep)]" : "hover:bg-[var(--fill)]"}`}
+            >
+              <span className={`text-[14px] ${n || today || selected ? "font-bold" : "text-[var(--label-2)]"}`}>{Number(d.slice(8))}</span>
+              {n > 0 ? (
+                large ? (
+                  <span className="rounded-full bg-[var(--tint-soft)] px-2 py-0.5 text-[11px] font-bold text-[var(--tint-deep)]">
+                    {n}<span className="hidden sm:inline"> {n > 1 ? tr("appuntamenti", "appointments") : tr("appuntamento", "appointment")}</span>
                   </span>
                 ) : (
-                  <span className="h-4" aria-hidden />
-                )}
-              </Link>
-            );
-          })}
-        </div>
-        <p className="mt-4 flex gap-5 border-t border-zinc-100 pt-4 text-xs text-zinc-500">
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-[var(--green)]" /> {t.confirmed}
-          </span>
-          <span className="flex items-center gap-1.5">
-            <span className="size-2 rounded-full bg-zinc-300" /> {t.freeDay}
-          </span>
-        </p>
-      </section>
-
-      <section>
-        <div className="mb-4 flex items-end justify-between gap-3">
-          <div>
-            <p className="ios-footnote text-[var(--label-2)] tabular-nums">
-              {confirmedToday} · {t.confirmed}
-            </p>
-            <h3 className="ios-title2 capitalize">
-              {dateLabel}
-            </h3>
-          </div>
-          <div className="flex items-center gap-1 rounded-full bg-[var(--fill-2)] p-0.5">
-            <Link href={`/app?date=${shiftDateISO(dateISO, -1)}`} className="ui-press grid size-11 place-items-center rounded-full text-zinc-600 hover:bg-tint/5 hover:text-zinc-900 size-10" aria-label={t.prevDay}>
-              <IconChevronLeft size={18} />
+                  <span className={`text-[11px] leading-3 font-bold ${selected ? "" : "text-[var(--tint)]"}`}>{n}</span>
+                )
+              ) : (
+                <span className="h-3" aria-hidden />
+              )}
             </Link>
-            {dateISO !== todayISO && (
-              <Link
-                href="/app"
-                className="ui-press flex min-h-10 items-center rounded-full px-3 text-sm font-semibold hover:bg-tint/5"
-              >
-                {t.today}
-              </Link>
-            )}
-            <Link href={`/app?date=${shiftDateISO(dateISO, 1)}`} className="ui-press grid size-11 place-items-center rounded-full text-zinc-600 hover:bg-tint/5 hover:text-zinc-900 size-10" aria-label={t.nextDay}>
-              <IconChevronRight size={18} />
-            </Link>
-          </div>
-        </div>
-
-        <DayAgenda
-          cards={cards}
-          lang={lang}
-          empty={t.empty}
-          shareHref={business.published ? `/${business.slug}` : null}
-        />
-      </section>
+          );
+        })}
       </div>
     </div>
   );
+}
+
+const fmtUTC = (iso: string, options: Intl.DateTimeFormatOptions, tr: Tr) =>
+  new Intl.DateTimeFormat(tr.locale, { ...options, timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+const monthLabel = (iso: string, tr: Tr) => fmtUTC(iso, { month: "long", year: "numeric" }, tr);
+
+/** "terça, 28 de dezembro", "21 – 27 de dezembro" ou "dezembro de 2026". */
+function periodLabel(view: AgendaView, from: string, to: string, tr: Tr): string {
+  if (view === "mese") return monthLabel(from, tr);
+  if (view === "giorno") return fmtUTC(from, { weekday: "long", day: "numeric", month: "long" }, tr);
+  const last = daysBetween(from, to).at(-1)!;
+  return from.slice(0, 7) === last.slice(0, 7)
+    ? `${Number(from.slice(8))} – ${fmtUTC(last, { day: "numeric", month: "long" }, tr)}`
+    : `${fmtUTC(from, { day: "numeric", month: "short" }, tr)} – ${fmtUTC(last, { day: "numeric", month: "short" }, tr)}`;
 }

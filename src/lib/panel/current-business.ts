@@ -14,6 +14,10 @@ export interface PanelContext {
   name: string;
   avatarUrl: string | null;
   role: MemberRole;
+  /** owner/manager: veem e gerenciam tudo (painel administrativo). */
+  isManager: boolean;
+  /** Profissional da agenda vinculado a esta conta (funcionário convidado). */
+  professional: { id: string; display_name: string; slug: string | null } | null;
   business: Business;
 }
 
@@ -35,6 +39,15 @@ export const getCurrentBusiness = cache(
       .maybeSingle();
     if (!data?.business) return null;
 
+    const business = data.business as unknown as Business;
+    const role = data.role as MemberRole;
+    const { data: professional } = await supabase
+      .from("professionals")
+      .select("id, display_name, slug")
+      .eq("business_id", business.id)
+      .eq("user_id", user.id)
+      .maybeSingle();
+
     const meta = user.user_metadata as Record<string, unknown> | undefined;
     const text = (key: string) => (typeof meta?.[key] === "string" ? (meta[key] as string) : "");
     const avatar = text("avatar_url") || text("picture");
@@ -44,8 +57,10 @@ export const getCurrentBusiness = cache(
       email: user.email ?? "",
       name: text("full_name") || text("name"),
       avatarUrl: avatar || null,
-      role: data.role as MemberRole,
-      business: data.business as unknown as Business,
+      role,
+      isManager: role === "owner" || role === "manager",
+      professional: professional ?? null,
+      business,
     };
   }
 );

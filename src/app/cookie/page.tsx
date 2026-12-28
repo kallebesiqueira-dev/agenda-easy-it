@@ -25,12 +25,18 @@ export default async function CookiePage() {
         ["lang", "Tecnico", "Ricorda italiano o inglese", "1 anno"],
         ["ae-consent", "Tecnico", "Ricorda la scelta sui cookie", "6 mesi"],
         ["Sessione Supabase", "Tecnico", "Tiene l'accesso al pannello", "Sessione / rinnovo"],
+        ["ae_cliente", "Tecnico", "Tiene l'accesso all'area cliente di un'attività", "30 giorni"],
+        ["ae_tema", "Tecnico", "Ricorda il tema chiaro o scuro del pannello", "1 anno"],
+        ["ae_ref", "Tecnico", "Ricorda il codice invito fino alla registrazione", "30 giorni"],
         ["Plausible", "Misurazione", "Visite aggregate, solo col consenso e se configurato", "Nessun cookie di profilazione"],
       ]
     : [
         ["lang", "Essential", "Remembers Italian or English", "1 year"],
         ["ae-consent", "Essential", "Remembers the cookie choice", "6 months"],
         ["Supabase session", "Essential", "Keeps you signed in to the dashboard", "Session / refresh"],
+        ["ae_cliente", "Essential", "Keeps you signed in to a business's client area", "30 days"],
+        ["ae_tema", "Essential", "Remembers the dashboard's light or dark theme", "1 year"],
+        ["ae_ref", "Essential", "Remembers the invite code until you sign up", "30 days"],
         ["Plausible", "Measurement", "Aggregate visits, only with consent and if configured", "No profiling cookie"],
       ];
 

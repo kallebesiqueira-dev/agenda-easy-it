@@ -23,8 +23,11 @@ export function SegmentDemo({ appts, cta, pending, delay = 0 }: { appts: Appt[];
     let start: ReturnType<typeof setTimeout> | undefined;
     let pulse: ReturnType<Gsap["to"]> | undefined;
     let cancelled = false;
+    let visible = false;
     const stop = () => { clearInterval(timer); clearTimeout(start); timer = start = undefined; };
     const io = new IntersectionObserver(([e]) => {
+      visible = e.isIntersecting;
+      pulse?.paused(!visible);
       if (e.isIntersecting && !timer && !start) {
         start = setTimeout(() => {
           start = undefined;
@@ -37,7 +40,7 @@ export function SegmentDemo({ appts, cta, pending, delay = 0 }: { appts: Appt[];
     import("gsap").then(({ gsap }) => {
       if (cancelled) return;
       gsapRef.current = gsap;
-      pulse = gsap.to(el.querySelector("[data-seg-cta]"), { scale: 1.03, boxShadow: "0 10px 28px -8px var(--tint-glow)", duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: -1 });
+      pulse = gsap.to(el.querySelector("[data-seg-cta]"), { scale: 1.03, duration: 1.1, ease: "sine.inOut", yoyo: true, repeat: -1, paused: !visible });
     });
     return () => { cancelled = true; io.disconnect(); stop(); pulse?.kill(); };
   }, [delay]);

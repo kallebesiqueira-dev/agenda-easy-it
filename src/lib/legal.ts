@@ -12,6 +12,6 @@ export const COMPANY = {
 } as const;
 
 export const LEGAL_UPDATED = {
-  it: "18 novembre 2026",
-  en: "18 November 2026",
+  it: "28 dicembre 2026",
+  en: "28 December 2026",
 } as const;

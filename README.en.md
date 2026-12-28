@@ -1,279 +1,428 @@
-# Agenda Easy 🇮🇹
+<div align="center">
 
-> **Full agenda, WhatsApp at peace.** Online booking SaaS for any appointment-based business — barbershops, salons, beauticians, tattoo artists, physiotherapists and more — with a product showcase and editable plans/promotions.
+<img src="docs/assets/anim/testata.svg" alt="Agenda Easy" width="900">
 
-🇮🇹 **[Versione italiana](README.md)**
+<img src="docs/assets/anim/frasi.svg" alt="Clients pick a time from your link. The calendar organises itself." width="700">
 
-![Next.js](https://img.shields.io/badge/Next.js_16-000000?logo=nextdotjs&logoColor=white)
-![React](https://img.shields.io/badge/React_19-087EA4?logo=react&logoColor=white)
-![TypeScript](https://img.shields.io/badge/TypeScript-3178C6?logo=typescript&logoColor=white)
-![Supabase](https://img.shields.io/badge/Supabase-3FCF8E?logo=supabase&logoColor=white)
-![Stripe](https://img.shields.io/badge/Stripe-635BFF?logo=stripe&logoColor=white)
-![Tailwind](https://img.shields.io/badge/Tailwind_4-06B6D4?logo=tailwindcss&logoColor=white)
-![License](https://img.shields.io/badge/License-MIT-green)
+**Online booking SaaS for salons, barbers, studios and any business that works by appointment.**
 
-The client picks service, professional and time on their own and the booking lands in the agenda **already confirmed** — payment happens on site. The business can also showcase the **products** it sells and create **tailored plans and promotions** (monthly subscription, quiet-day discounts, "bring 3 friends", bundles…), all editable for any niche. **Bilingual UI (Italian/English)**, **EUR** currency, **Europe/Rome** timezone.
+Clients choose a service, a professional and a time from the business link. The booking is confirmed on the spot, the owner is notified and the dashboard handles the rest: team, clients, memberships, cashback and finances.
 
----
+[🇮🇹 Italiano](README.md) · 🇬🇧 English
 
-## 🎥 Demo
+[![Online](https://img.shields.io/badge/online-agendaeasy.it-7c3aed)](https://agendaeasy.it)
+![Next.js](https://img.shields.io/badge/Next.js-16-000?logo=next.js)
+![React](https://img.shields.io/badge/React-19-61dafb?logo=react&logoColor=black)
+![TypeScript](https://img.shields.io/badge/TypeScript-5-3178C6?logo=typescript&logoColor=white)
+![Tailwind CSS](https://img.shields.io/badge/Tailwind-4-38bdf8?logo=tailwindcss&logoColor=white)
+![Supabase](https://img.shields.io/badge/Supabase-Postgres%20%2B%20RLS-3ecf8e?logo=supabase&logoColor=white)
+![Stripe](https://img.shields.io/badge/Stripe-Billing-635bff?logo=stripe&logoColor=white)
+![Vercel](https://img.shields.io/badge/Vercel-deploy-000?logo=vercel)
+[![License: MIT](https://img.shields.io/badge/license-MIT-c6ff3d)](LICENSE)
 
-**[▶ Watch the demo video (48s)](https://www.youtube.com/watch?v=0ZbTfrsfgcM)** — online bookings, automatic reminders and a calendar that stays in order.
+<img src="docs/assets/demo.gif" alt="Demo: a client books on the phone, the owner is notified, the dashboard switches to the dark theme in the business colour and shows the reports" width="900">
 
-| Landing (Italian) | Landing (English) |
-|---|---|
-| ![Landing IT](docs/media/01-landing-it.png) | ![Landing EN](docs/media/02-landing-en.png) |
+<sub>▶️ <a href="docs/assets/demo.mp4">Watch the demo in HD (MP4)</a> · 🌐 <a href="https://agendaeasy.it">Open the site</a></sub>
 
-| Public booking page | Picking a time |
-|---|---|
-| ![Booking](docs/media/03-prenotazione.png) | ![Slots](docs/media/04-orari.png) |
+</div>
 
-| Sign in | Business onboarding |
-|---|---|
-| ![Login](docs/media/05-login.png) | ![Onboarding](docs/media/06-onboarding.png) |
+<p align="center"><img src="docs/assets/anim/divisore.svg" width="900" alt=""></p>
 
-**Dashboard on a phone — app style (iOS / Google Play), installable as a PWA**
+## <img src="docs/assets/icone/contenuti.svg" height="44" align="absmiddle" alt=""> Contents
 
-| Agenda | Services | Hours | Push notifications |
-|---|---|---|---|
-| ![Agenda](docs/media/07-agenda.png) | ![Services](docs/media/08-servizi.png) | ![Hours](docs/media/09-orari.png) | ![Push notifications](docs/media/10-notifiche.png) |
+- [Why Agenda Easy](#-why-agenda-easy)
+- [How it works](#-how-it-works)
+- [Screens](#-screens)
+- [Features](#-features)
+- [Plans](#-plans)
+- [Architecture and UML](#-architecture-and-uml)
+- [Security](#-security)
+- [Tech stack](#-tech-stack)
+- [Running locally](#-running-locally)
+- [Deploy](#-deploy)
+- [Project structure](#-project-structure)
+- [License](#-license)
 
----
+## <img src="docs/assets/icone/perche.svg" height="44" align="absmiddle" alt=""> Why Agenda Easy
 
-## ✨ Features
+| | Agenda Easy | Booking by WhatsApp or on paper |
+|---|---|---|
+| Making an appointment | ✅ Clients book by themselves, at any hour | ❌ Someone has to answer |
+| Two clients at the same time | ✅ Blocked by the database | ⚠️ It happens |
+| Reminders | ✅ Automatic e-mail and one-tap WhatsApp | ❌ By hand, one by one |
+| Team commissions | ✅ Worked out for you | ❌ Sums at month end |
+| Client memberships | ✅ Paid, due and overdue | ❌ Notebook or spreadsheet |
+| App for clients | ✅ Not needed: it opens in the browser | — |
 
-- **Personalised public page** for every business (`agendaeasy.it/your-business`): logo, cover, brand colour, services with photos
-- **Instantly confirmed bookings**: no upfront payment, the client pays on site; self-service cancellation up to 2h before
-- **Product showcase**: besides bookable services, the business displays the products it sells (photo, price, description)
-- **Editable plans & promotions**: monthly subscription, midweek discount, "bring 3 friends", bundles — quick prefilled templates, every field customisable, for any niche
-- **Daily agenda + monthly calendar** in the dashboard, with statuses (confirmed, completed, cancelled, no-show)
-- **Team and shifts per professional**, real opening hours and breaks (e.g. lunch)
-- **Monthly report**: expected revenue, most booked services
-- **Transactional e-mails** (confirmation + 24h reminder) in the client's language, with a secure cancellation link (up to 2h before)
-- **SaaS subscription via Stripe**: Checkout (€9.90/month, 7-day trial), lifecycle webhooks, Customer Portal
-- **Bilingual it/en** with a persistent 🇮🇹/🇬🇧 switcher (cookie, 1 year) on every page — e-mails included
-- **Sign in with Google** or e-mail/password (Supabase Auth)
-- **App-style mobile UI (iOS / Google Play)**: responsive panel from 320 px up — bottom tab bar, grouped iOS lists, fixed frosted top bar — installable as a PWA (manifest + icons)
-- **Per-device push notifications**: a dedicated settings page (Web Notifications API) with per-alert-type preferences and a quiet-hours window, saved on the device
+- **Made for the front desk.** The dashboard works on phone and computer, and installs on the home screen.
+- **In the style of the business.** Logo, cover and colour apply to the page, the dashboard and the dark theme.
+- **The money stays with the business.** Appointments are paid on site. Agenda Easy only charges the subscription.
 
-## 🧱 Stack
+## <img src="docs/assets/icone/como.svg" height="44" align="absmiddle" alt=""> How it works
 
-| Layer | Technology |
-|---|---|
-| Frontend + Backend | Next.js 16 (App Router, Server Components, Server Actions, Turbopack) |
-| UI | React 19 · Tailwind CSS 4 · GSAP |
-| Database / Auth / Storage | Supabase (Postgres 17 + RLS, Auth, Storage) |
-| Payments | Stripe (Checkout subscription, Webhooks, Customer Portal) |
-| E-mail | Resend |
-| Validation | Zod (every mutation validated on the server) |
-| Hosting | Vercel (including the daily reminders cron) |
+<p align="center">
+  <img src="docs/assets/architettura.gif" alt="Animated architecture: a booking goes through the IP limit, validation, time recalculation and Postgres; a second booking at the same time is refused by the database; scheduled jobs send reminders and Stripe confirms the subscription" width="900">
+  <br><sub>▶️ <a href="docs/assets/architettura.mp4">Watch the architecture animation in HD (MP4, in Italian)</a></sub>
+</p>
 
-## 🗺️ Architecture
+1. **The owner** creates the account, adds services, team and hours, and publishes the page.
+2. **The link** `agendaeasy.it/your-business` goes in the Instagram bio or on WhatsApp.
+3. **The client** picks a service, a professional and a time. The server checks everything again before saving.
+4. **The booking** is confirmed on the spot. The owner gets an e-mail and the time disappears from the page.
+5. **The day before**, the e-mail reminder goes out. In the dashboard, the WhatsApp one opens with the message ready.
 
-```mermaid
-flowchart LR
-    C[End client<br/>browser] -->|books| N
-    T[Owner<br/>dashboard /app] -->|manages| N
-
-    subgraph Vercel
-        N[Next.js 16<br/>SSR · Server Actions · API routes]
-        CRON[Cron 06:00 UTC<br/>/api/cron/reminders]
-    end
-
-    N -->|RLS + session| SB[(Supabase<br/>Postgres · Auth · Storage)]
-    N -->|service role<br/>server only| SB
-    N -->|Checkout / Portal| ST[Stripe]
-    ST -->|signed webhook| N
-    N -->|e-mail it/en| RS[Resend]
-    CRON --> SB
-    CRON --> RS
-```
-
-## 📐 UML
-
-### Data model (ER)
-
-```mermaid
-erDiagram
-    BUSINESSES ||--o{ BUSINESS_MEMBERS : "has"
-    BUSINESSES ||--o{ SERVICES : "offers"
-    BUSINESSES ||--o{ PLANS : "promotes"
-    BUSINESSES ||--o{ PROFESSIONALS : "employs"
-    BUSINESSES ||--o{ BUSINESS_HOURS : "opens"
-    BUSINESSES ||--o{ BREAKS : "pauses"
-    BUSINESSES ||--o{ CUSTOMERS : "serves"
-    BUSINESSES ||--|| SUBSCRIPTIONS : "subscription"
-    PROFESSIONALS ||--o{ PROFESSIONAL_SHIFTS : "shifts"
-    CUSTOMERS ||--o{ APPOINTMENTS : "books"
-    SERVICES ||--o{ APPOINTMENTS : "subject of"
-    PROFESSIONALS ||--o{ APPOINTMENTS : "performs"
-
-    BUSINESSES {
-        uuid id PK
-        text slug UK
-        text name
-        text timezone "Europe/Rome"
-        text country_code "IT"
-        bool published
-    }
-    SERVICES {
-        uuid id PK
-        text item_type "service|product"
-        int price_minor "cents"
-        text currency "EUR"
-        int duration_minutes "services only"
-        bool active
-    }
-    PLANS {
-        uuid id PK
-        text title
-        text description
-        int price_minor "optional"
-        text price_suffix "e.g. /month"
-        text badge "e.g. Deal"
-        bool active
-        int sort_order
-    }
-    APPOINTMENTS {
-        uuid id PK
-        timestamptz starts_at "UTC"
-        text status "confirmed, completed, cancelled, no_show"
-        int service_price_minor "snapshot"
-        uuid cancel_token "cancellation link"
-        text lang "it|en"
-    }
-    SUBSCRIPTIONS {
-        uuid business_id PK
-        text stripe_customer_id
-        text stripe_subscription_id
-        text status "trialing|active|past_due|canceled"
-        timestamptz trial_ends_at
-    }
-```
-
-### Sequence: public booking
+<details>
+<summary><b>Booking sequence diagram (UML)</b></summary>
 
 ```mermaid
 sequenceDiagram
     actor C as Client
-    participant P as Page /[slug]
-    participant A as POST /api/public/bookings
-    participant DB as Supabase (atomic RPC)
-    participant R as Resend
+    participant W as Public page
+    participant API as POST /api/public/bookings
+    participant M as Availability engine
+    participant DB as Postgres (create_booking)
+    participant E as Resend
+    actor T as Owner
 
-    C->>P: picks service, professional, date and time
-    P->>A: booking request (Zod validates)
-    A->>DB: recomputes availability NOW
-    A->>DB: create_booking() — exclusion constraint settles races
-    DB-->>A: appointment (confirmed) + cancel_token
-    A->>R: confirmation e-mail in the client's language
-    A-->>C: booking confirmed + cancellation link (up to 2h before)
-    Note over C,DB: no deposit — payment happens on site
+    C->>W: picks service, professional and time
+    W->>API: sends the booking
+    API->>API: IP limit and validation (Zod)
+    API->>M: is the time still free?
+    M-->>API: times recalculated on the server
+    API->>DB: creates the booking
+    alt time is free
+        DB-->>API: confirmed
+        API-->>C: time confirmed
+        API-)E: sends the notices
+        E-)C: confirmation (if they left an e-mail)
+        E-)T: new booking
+    else another client got there first
+        DB-->>API: slot_taken (appointments_no_overlap)
+        API-->>C: 409, pick another time
+    end
 ```
 
-### Sequence: Stripe subscription
+</details>
+
+## <img src="docs/assets/icone/schermate.svg" height="44" align="absmiddle" alt=""> Screens
+
+<p align="center"><img src="docs/assets/schermate/site.webp" alt="Agenda Easy home page" width="900"></p>
+
+### On the phone
+
+<p align="center"><img src="docs/assets/schermate/telefono.webp" alt="Site, client page, client sign-in, dark dashboard and support with Gui" width="900"></p>
+
+### Dashboard, light and dark
+
+| Light | Dark |
+|---|---|
+| <img src="docs/assets/schermate/agenda.webp" alt="Weekly calendar, light theme"> | <img src="docs/assets/schermate/agenda-scuro.webp" alt="Weekly calendar, dark theme"> |
+| <img src="docs/assets/schermate/report.webp" alt="Finances and reports, light theme"> | <img src="docs/assets/schermate/report-scuro.webp" alt="Finances and reports, dark theme"> |
+
+### The dark theme follows the business colour
+
+<p align="center"><img src="docs/assets/schermate/colori.webp" alt="The same dark dashboard in green, blue, red and yellow" width="900"></p>
+
+<details>
+<summary><b>More screens</b></summary>
+
+| | |
+|---|---|
+| <img src="docs/assets/schermate/clienti.webp" alt="Clients"> | <img src="docs/assets/schermate/abbonamenti.webp" alt="Memberships"> |
+| <img src="docs/assets/schermate/team.webp" alt="Team"> | <img src="docs/assets/schermate/rewards.webp" alt="Easy Rewards"> |
+
+</details>
+
+<sub>All screens use sample data and are shown in Italian. The interface is also available in English.</sub>
+
+## <img src="docs/assets/icone/funzioni.svg" height="44" align="absmiddle" alt=""> Features
+
+### Client page
+
+- Services, plans and products in tabs, with the business logo, cover and colour
+- Only times that are really free are shown
+- A link for each professional: `/{business}/{professional}`
+- Clients cancel by themselves up to 2 hours before
+- **My account:** password-free sign-in with a code by e-mail, to see upcoming appointments, history, memberships and cashback
+- Italian and English, with the choice remembered for a year
+
+### Dashboard
+
+| Area | What it does |
+|---|---|
+| **Calendar** | Day, week and month, by professional. Complete, move, cancel or mark a no-show |
+| **Reminders** | Automatic e-mail 24 hours and 2 hours before, and WhatsApp with the message ready |
+| **Clients** | Profile with history and total spent. Import CSV, phone contacts (.vcf) or a pasted list |
+| **Team** | Shifts, commission and own access: each person sees only their calendar and numbers |
+| **Hours** | Opening hours, breaks, Italian holidays and time off, for the business or one professional |
+| **Services, products and plans** | Price, duration, photo, stock and counter sales |
+| **Memberships** | Recurring client plans: paid, due, overdue and suspended |
+| **Reports** | Services, products and memberships, compared with the previous period |
+| **Notifications** | Push alerts on the device, with the type and hours you choose |
+| **Dark theme** | In the photo menu. Its colours come from the business colour |
+
+### Loyalty (Premium)
+
+- **Cashback:** credit earned when the appointment is completed, with expiry and a balance per client
+- **VIP clients:** Bronze, Silver, Gold and Diamond, by spend or number of visits
+- **Automations:** shows who stopped coming and whose cashback is about to expire, with one-tap WhatsApp
+
+### Included in every plan
+
+- **Refer a friend:** with 10 subscribed friends, your subscription is free while they stay active
+- **Support with Gui:** answers common questions right away and hands over to the team when needed
+
+## <img src="docs/assets/icone/piani.svg" height="44" align="absmiddle" alt=""> Plans
+
+| | Pro | Premium |
+|---|---|---|
+| **Price** | €9.90/month | €14.90/month |
+| **Team member with own access** | + €2.90/month each | Included |
+| **Calendar, page, clients, memberships and reports** | ✅ | ✅ |
+| **Cashback, VIP clients and automations** | — | ✅ |
+
+**7 days free, no card.** Subscriptions are handled by Stripe. If a charge fails, there are 3 days of grace before access is blocked.
+
+## <img src="docs/assets/icone/architettura.svg" height="44" align="absmiddle" alt=""> Architecture and UML
+
+The diagrams are in [Mermaid](https://mermaid.js.org) and render directly on GitHub.
 
 ```mermaid
-sequenceDiagram
-    actor T as Owner
-    participant B as /app/billing (Server Action)
-    participant S as Stripe
-    participant W as /api/webhooks/stripe
-    participant DB as Supabase
+flowchart LR
+    C([Client]) --> PUB
+    T([Owner and team]) --> APP
 
-    T->>B: "Subscribe now"
-    B->>S: Checkout Session (subscription, remaining trial)
-    S-->>T: Stripe payment page
-    T->>S: pays (card, SEPA, ...)
-    S->>W: checkout.session.completed / invoice.paid (verified signature)
-    W->>DB: subscriptions.status = active
-    Note over T,DB: renewals, failures and cancellations arrive via webhook;<br/>self-service management goes through the Customer Portal
+    subgraph V[Vercel · Next.js 16]
+        PUB[Public page<br/>and My account]
+        APP[Dashboard /app]
+        API[Public API<br/>times and bookings]
+        CRON[Scheduled jobs<br/>reminders and notices]
+        WH[Webhook Stripe]
+    end
+
+    subgraph S[Supabase]
+        AUTH[Auth<br/>e-mail and Google]
+        DB[(Postgres + RLS)]
+        ST[Storage<br/>photos and logos]
+    end
+
+    PUB --> API
+    API --> DB
+    APP -->|user session| DB
+    APP --> AUTH
+    APP --> ST
+    CRON --> DB
+    WH --> DB
+    API -->|notices| R[Resend]
+    CRON -->|reminders| R
+    APP -->|checkout and management| P[Stripe]
+    P -->|payment| WH
+    APP -.->|opens the chat, ready| WA[WhatsApp]
+    GH[GitHub Actions] -->|every hour| CRON
 ```
 
-## 📂 Project structure
+<details>
+<summary><b>Data model (ER)</b></summary>
 
-```
-src/
-├── app/
-│   ├── page.tsx              # bilingual landing
-│   ├── [slug]/               # public page: booking + plans + products
-│   ├── annulla/[id]/         # cancellation via cancel_token
-│   ├── app/                  # dashboard (agenda, services/products, plans, team, hours, report, settings)
-│   │   ├── settings/notifiche/ # per-device push notifications (Web Notifications API)
-│   │   └── billing/          # Stripe subscription (checkout + portal)
-│   └── api/
-│       ├── public/           # availability + bookings (server is the authority)
-│       ├── webhooks/stripe/  # subscription lifecycle
-│       └── cron/reminders/   # 24h reminders (Vercel Cron)
-├── components/               # language switcher, support chat, auth forms
-└── lib/
-    ├── i18n/                 # it/en via cookie (server + client + action messages)
-    ├── availability/         # slot engine (shifts ∩ hours − breaks − busy)
-    ├── billing/              # plan, trial, access policy
-    ├── dates/ money/         # Intl it-IT/en-GB, EUR in cents
-    └── supabase/ stripe/     # typed clients (session / admin / stripe)
-supabase/migrations/          # full schema + RLS + hardening (14 migrations)
+The database has 31 tables. The diagram shows the main ones. Almost all have `business_id`, which keeps each business's data apart.
+
+```mermaid
+erDiagram
+    auth_users ||--o{ business_members : "signs in as"
+    businesses ||--o{ business_members : "has"
+    businesses ||--o| subscriptions : "subscribes"
+    businesses ||--o{ referrals : "refers"
+    businesses ||--o{ professionals : "employs"
+    businesses ||--o{ services : "offers"
+    businesses ||--o{ customers : "serves"
+    businesses ||--o{ business_hours : "opens"
+    businesses ||--o{ time_off : "closes"
+    businesses ||--o{ products : "sells"
+    businesses ||--o{ membership_plans : "defines"
+
+    professionals ||--o{ professional_shifts : "works in"
+    professionals ||--o| professional_commissions : "earns"
+    professionals ||--o{ team_invites : "is invited by"
+
+    customers ||--o{ appointments : "books"
+    professionals ||--o{ appointments : "performs"
+    services ||--o{ appointments : "defines"
+
+    customers ||--o{ client_memberships : "joins"
+    membership_plans ||--o{ client_memberships : "creates"
+    client_memberships ||--o{ membership_payments : "pays"
+
+    appointments ||--o| cashback_credits : "creates"
+    customers ||--o{ cashback_credits : "collects"
+    customers ||--o{ cashback_redemptions : "redeems"
+    customers ||--o{ customer_sessions : "signs in with"
+
+    products ||--o{ product_sales : "records"
+    products ||--o{ product_stock_movements : "moves"
 ```
 
-## 🚀 Local setup
+</details>
+
+<details>
+<summary><b>Appointment states</b></summary>
+
+```mermaid
+stateDiagram-v2
+    [*] --> Confirmed: booked from the link or dashboard
+    Confirmed --> Confirmed: move
+    Confirmed --> Completed: service done
+    Confirmed --> NoShow: did not show up
+    Confirmed --> Cancelled: owner, or client up to 2h before
+    Completed --> [*]: counts for finances, commission and cashback
+    Cancelled --> [*]: the time is free again
+    NoShow --> [*]
+```
+
+</details>
+
+<details>
+<summary><b>Subscription lifecycle</b></summary>
+
+```mermaid
+stateDiagram-v2
+    [*] --> Trial: creates the account
+    Trial --> Active: subscribes with Stripe
+    Trial --> Blocked: 7 days without subscribing
+    Active --> PastDue: charge failed
+    PastDue --> Active: payment received
+    PastDue --> Blocked: after 3 days
+    Blocked --> Active: payment received
+    Active --> Ending: owner cancels
+    Ending --> [*]: active until the end of the period
+```
+
+</details>
+
+## <img src="docs/assets/icone/sicurezza.svg" height="44" align="absmiddle" alt=""> Security
+
+- **Each business sees only its own data.** RLS on every table. Team members see only their calendar and the clients they serve.
+- **No double bookings.** The `appointments_no_overlap` rule refuses overlaps in the database, even with two requests at the same instant.
+- **The server doesn't trust the browser.** Price, duration and availability are recalculated for every booking.
+- **Against abuse.** Attempt limit per IP, limit on future bookings per phone, and Turnstile on sign-in and sign-up.
+- **Client sign-in.** 6-digit code stored as a hash, with expiry and at most 5 attempts.
+- **Webhook and scheduled jobs.** Stripe signature checked on the raw body and a token for the cron. Without keys, nothing runs.
+- **Protected subscription.** Plan and complimentary access can't be changed from the dashboard.
+- **Headers.** HSTS, X-Frame-Options, nosniff, Referrer-Policy and Permissions-Policy.
+- **Cookies.** Visit measurement starts only after consent.
+
+## <img src="docs/assets/icone/stack.svg" height="44" align="absmiddle" alt=""> Tech stack
+
+| Layer | Use |
+|---|---|
+| **Next.js 16 · React 19 · TypeScript** | App Router, Server Components and Server Actions |
+| **Tailwind CSS 4** | Interface, light and dark themes |
+| **GSAP · Lenis · OGL · [React Bits](https://reactbits.dev)** | Animations, smooth scroll and WebGL effects on the site |
+| **Supabase** | Postgres, Auth, RLS and Storage |
+| **Zod** | Input validation |
+| **Stripe** | Business subscription |
+| **Resend** | Confirmation, notice, reminder and sign-in code e-mails |
+| **Vercel · GitHub Actions** | Hosting and scheduled jobs |
+
+## <img src="docs/assets/icone/avvio.svg" height="44" align="absmiddle" alt=""> Running locally
+
+You need **Node 20.9+** and **Docker**.
 
 ```bash
+git clone https://github.com/kallebesiqueira-dev/agenda-easy-it.git
+cd agenda-easy-it
 npm install
-cp .env.example .env.local    # fill in the keys (see table)
-npx supabase link --project-ref <ref> && npx supabase db push
+npx supabase start            # local Postgres and Auth, with sample data
+cp .env.example .env.local    # fill in the keys shown by the command above
 npm run dev                   # http://localhost:7778
 ```
 
-| Variable | Description |
+The sample page is at `http://localhost:7778/barberia-demo`.
+
+<details>
+<summary><b>Environment variables</b></summary>
+
+| Variable | Purpose |
 |---|---|
-| `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase project |
-| `SUPABASE_SECRET_KEY` | service role — server only |
-| `NEXT_PUBLIC_SITE_URL` | `https://agendaeasy.it` in production |
-| `STRIPE_SECRET_KEY` / `STRIPE_PRICE_ID` / `STRIPE_WEBHOOK_SECRET` | SaaS subscription |
-| `RESEND_API_KEY` / `EMAIL_FROM` | transactional e-mails |
-| `CRON_SECRET` | protects the reminders cron |
-| `DEMO_EMAIL` / `DEMO_PASSWORD` | permanent demo account, **server only** |
-| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | Plausible domain; empty = no analytics. The script starts only after consent |
-| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` / `TURNSTILE_SECRET_KEY` | bot check on sign-in, sign-up and password recovery. If either is missing, those flows stay open. The demo does not use it |
+| `NEXT_PUBLIC_SUPABASE_URL` · `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase project |
+| `SUPABASE_SECRET_KEY` | Service key. **Server only** |
+| `NEXT_PUBLIC_SITE_URL` | Site address |
+| `STRIPE_SECRET_KEY` · `STRIPE_WEBHOOK_SECRET` | Stripe |
+| `STRIPE_PRICE_ID` · `STRIPE_PRICE_PREMIUM` · `STRIPE_PRICE_SEAT` | Optional: Pro, Premium and team member prices. If missing, they are found by lookup key and created at the first checkout |
+| `RESEND_API_KEY` · `EMAIL_FROM` | E-mail, with a verified domain |
+| `CRON_SECRET` | Authorises the scheduled jobs. Required |
+| `NEXT_PUBLIC_TURNSTILE_SITE_KEY` · `TURNSTILE_SECRET_KEY` | Anti-bot. If one is missing, it stays off |
+| `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` | Visit measurement. Empty = off |
+| `DEMO_EMAIL` · `DEMO_PASSWORD` | Demo account, used only by the script |
 
-Stripe webhooks locally: `stripe listen --forward-to localhost:7778/api/webhooks/stripe`
+</details>
 
-## 🎭 Demo account (never expires)
+<details>
+<summary><b>Demo account</b></summary>
 
-A fixed user for showing the product: business **Studio Anna** (`/studio-anna`), already filled with services, products, plans, hours, clients and bookings. It is `comped`: no trial expiry and no Stripe lock.
+`node scripts/seed-demo.mjs` creates (or resets) the **Studio Anna** business at `/studio-anna`, with services, products, clients, appointments and a membership. The password lives only in the `DEMO_PASSWORD` variable.
 
-- E-mail: `demo@agendaeasy.it` (or the value of `DEMO_EMAIL`)
-- Password: only in **`DEMO_PASSWORD`** (`.env.local` locally, environment variables on Vercel). It is not in the code and never reaches the browser.
-- Sign-in is the normal login (e-mail and password). The homepage button has been removed.
-
-Create or **reset** the sample data (rebuilds bookings and resets the password, does not delete the user):
+</details>
 
 ```bash
-node scripts/seed-demo.mjs
+npm run lint        # ESLint
+npx tsc --noEmit    # types (after the first build)
 ```
 
-Or, in the Supabase SQL editor: open `supabase/seed-demo.sql`, replace `__DEMO_PASSWORD__` and run it. It is idempotent.
+## <img src="docs/assets/icone/deploy.svg" height="44" align="absmiddle" alt=""> Deploy
 
-In production: set `DEMO_EMAIL`, `DEMO_PASSWORD` and `SUPABASE_SECRET_KEY` on the environment, then run the script once against that Supabase project. `supabase/seed.sql` is an old public fixture without a login: this is the account to show clients.
+The full checklist is in [docs/PRODUZIONE.md](docs/PRODUZIONE.md) (Italian).
 
-## Legal pages and cookies
+1. **Supabase:** `npx supabase link` and `npx supabase db push`.
+2. **Vercel:** connect the repository and add the variables.
+3. **Stripe:** webhook at `https://YOUR-DOMAIN/api/webhooks/stripe` and Customer Portal enabled.
+4. **Resend:** verify the sender domain.
+5. **Google:** use `https://YOUR-PROJECT.supabase.co/auth/v1/callback` as the redirect address.
 
-Terms (`/termini`), privacy (`/privacy`) and cookies (`/cookie`) are bilingual. Company details are placeholders in `src/lib/legal.ts` (`[RAGIONE SOCIALE]`, `[P. IVA]`, `[SEDE LEGALE]`, `[EMAIL DI CONTATTO]`, `[PEC]`, `[FORO COMPETENTE]`). Fill them in and **have a professional review the text** before publishing.
+## <img src="docs/assets/icone/struttura.svg" height="44" align="absmiddle" alt=""> Project structure
 
-The banner (accept / reject / customise) stores the choice for 6 months in the `ae-consent` cookie. The Plausible script starts only with “Measurement” consent and only if `NEXT_PUBLIC_PLAUSIBLE_DOMAIN` is set. Empty = no analytics.
+<details>
+<summary><b>See the folders</b></summary>
 
-## 🔒 Security
+```text
+src/
+├── app/
+│   ├── page.tsx               # site
+│   ├── [slug]/                # public page, professional link and My account
+│   ├── app/(panel)/           # dashboard: calendar, clients, team, reports…
+│   ├── app/billing/           # subscription and Refer a friend
+│   ├── annulla/ · invito/     # links sent to clients and team
+│   ├── termini/ · privacy/ · cookie/
+│   └── api/
+│       ├── public/            # free times and bookings
+│       ├── cron/              # reminders and notices
+│       └── webhooks/stripe/   # subscription payments
+├── components/
+│   ├── landing/               # site sections
+│   ├── panel/                 # dashboard components
+│   ├── reactbits/             # React Bits effects
+│   └── support-chat.tsx       # support with Gui
+└── lib/
+    ├── i18n/                  # Italian and English
+    ├── availability/          # availability engine
+    ├── billing/               # plans, trial, Stripe and referrals
+    ├── cashback/ · vip/ · memberships/
+    ├── customer-portal/       # client sign-in by code
+    ├── notifications/         # e-mail
+    └── panel-theme.ts         # light and dark theme
+supabase/migrations/           # full database: tables, rules and functions
+docs/assets/                   # videos, screens and icons for this README
+```
 
-- **Per-tenant RLS** on every table + column grants for `anon` (phone numbers and client data are never publicly readable)
-- **The server is the authority**: prices, durations and availability always recomputed server-side; concurrent bookings settled by a Postgres exclusion constraint
-- **Stripe webhook** verified on the raw body signature, fail-closed without the secret
-- **Cancellation** authenticated by a per-booking secret token, with a 2h limit
-- Security headers (HSTS, X-Frame-Options, nosniff, Referrer-Policy, Permissions-Policy)
+</details>
 
-## 🗺️ Roadmap
+## <img src="docs/assets/icone/licenza.svg" height="44" align="absmiddle" alt=""> License
 
-See the [Issues](../../issues) for the roadmap: automatic VAT with Stripe Tax, rate limiting, CSP, E2E tests in CI and more.
+[MIT](LICENSE) © Kallebe Siqueira. React Bits components follow [their own license](src/components/reactbits/LICENSE.md).
 
-## 📄 License
+<div align="center">
 
-[MIT](LICENSE) — Developed by **[Kallebe Gallo](https://github.com/kallebesiqueira-dev)**
+<img src="docs/assets/anim/chiusura.svg" alt="Made for people who work by appointment" width="900">
+
+<sub>Built by <a href="https://github.com/kallebesiqueira-dev">Kallebe Gallo</a> · <a href="https://ctrlagency.dev">CTRL Agency</a></sub>
+
+</div>

@@ -9,13 +9,18 @@ import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 const FROM = () =>
   process.env.EMAIL_FROM ?? "Agenda Easy <onboarding@resend.dev>";
 
+/** Respostas dos clientes caem nesta caixa (o remetente precisa ser de domínio
+ *  verificado no Resend, então o reply-to é o canal de volta). Opcional. */
+const REPLY_TO = () => process.env.EMAIL_REPLY_TO;
+
+/** true = o provedor aceitou o e-mail. Nunca lança. */
 export async function sendEmail(input: {
   to: string;
   subject: string;
   html: string;
-}): Promise<void> {
+}): Promise<boolean> {
   const key = process.env.RESEND_API_KEY;
-  if (!key) return;
+  if (!key) return false;
   try {
     const res = await fetch("https://api.resend.com/emails", {
       method: "POST",
@@ -28,13 +33,14 @@ export async function sendEmail(input: {
         to: [input.to],
         subject: input.subject,
         html: input.html,
+        ...(REPLY_TO() ? { reply_to: REPLY_TO() } : {}),
       }),
     });
-    // Mai loggare il body intero: l'errore di Resend può riecheggiare
-    // destinatario/oggetto/HTML (PII e cancel_token).
-    if (!res.ok) console.error("sendEmail failed", res.status);
+    if (!res.ok) console.error("sendEmail failed", res.status, await res.text());
+    return res.ok;
   } catch (err) {
     console.error("sendEmail error", err);
+    return false;
   }
 }
 
@@ -62,14 +68,9 @@ const esc = (s: string) =>
  */
 export type EmailLine = string | { raw: string };
 
-/** Layout minimo e sicuro per le e-mail transazionali (footer bilingue). */
-export function emailLayout(
-  title: string,
-  lines: EmailLine[],
-  lang: "it" | "en" = "it"
-): string {
-  const footer =
-    lang === "en" ? "Agenda Easy — online bookings" : "Agenda Easy — prenotazioni online";
+/** Layout mínimo e seguro para os e-mails transacionais. */
+export function emailLayout(title: string, lines: EmailLine[], lang: "it" | "en" = "it"): string {
+  const footer = lang === "en" ? "Agenda Easy — online bookings" : "Agenda Easy — prenotazioni online";
   return `<div style="font-family:Arial,sans-serif;max-width:520px;margin:0 auto;color:#18181b">
     <h2 style="margin:24px 0 12px">${esc(title)}</h2>
     ${lines

@@ -1,14 +1,12 @@
 "use server";
 
 /**
- * Annullamento da parte del cliente stesso, autenticato dal cancel_token
- * (link segreto consegnato alla prenotazione). Regola: fino a 2h prima dell'inizio.
+ * Cancelamento pelo próprio cliente, autenticado pelo cancel_token (link
+ * secreto entregue na reserva). Regra: até 2h antes do início.
  */
 
 import { z } from "zod";
 import { formatDateTimeInTz } from "@/lib/dates";
-import { actionMessages } from "@/lib/i18n/messages";
-import { getLang } from "@/lib/i18n/server";
 import { createSupabaseAdminClient } from "@/lib/supabase/admin";
 import {
   emailLayout,
@@ -17,6 +15,8 @@ import {
   sendEmail,
 } from "@/lib/notifications";
 import { uuidSchema } from "@/lib/validation";
+import { trFor } from "@/lib/i18n";
+import { getT } from "@/lib/i18n/server";
 
 const MIN_CANCEL_HOURS = 2;
 
@@ -26,10 +26,9 @@ export async function cancelBookingPublic(
   id: string,
   token: string
 ): Promise<{ error?: string }> {
-  const lang = await getLang();
-  const t = actionMessages(lang);
+  const tr = await getT();
   const parsed = inputSchema.safeParse({ id, token });
-  if (!parsed.success) return { error: t.linkInvalid };
+  if (!parsed.success) return { error: tr("Link non valido.", "Invalid link.") };
 
   const supabase = createSupabaseAdminClient();
   const cutoff = new Date(
@@ -50,13 +49,15 @@ export async function cancelBookingPublic(
 
   if (error) {
     console.error("cancelBookingPublic error", error);
-    return { error: t.cancelFailed };
+    return { error: tr("Annullamento non riuscito. Riprova.", "Couldn't cancel. Please try again.") };
   }
   if (!cancelled) {
-    return { error: t.cancelDeadline(MIN_CANCEL_HOURS) };
+    return {
+      error: tr(`Annullamento non riuscito: si può annullare fino a ${MIN_CANCEL_HOURS}h prima (oppure la prenotazione è già chiusa).`, `Couldn't cancel: you can cancel up to ${MIN_CANCEL_HOURS}h before (or the booking is already closed).`),
+    };
   }
 
-  // Avvisa il titolare (best-effort)
+  // Avisa o dono (best-effort)
   try {
     const rec = cancelled as unknown as {
       starts_at: string;
@@ -66,26 +67,16 @@ export async function cancelBookingPublic(
     };
     const ownerEmail = rec.business ? await getOwnerEmail(rec.business.id) : null;
     if (ownerEmail && rec.business) {
-      const when = formatDateTimeInTz(rec.starts_at, rec.business.timezone, lang);
-      const en = lang === "en";
+      // Al titolare si scrive in italiano, qualunque sia la lingua del cliente.
+      const tr = trFor("it");
+      const when = formatDateTimeInTz(rec.starts_at, rec.business.timezone);
       await sendEmail({
         to: ownerEmail,
-        subject: en
-          ? `Booking cancelled by the client — ${when}`
-          : `Prenotazione annullata dal cliente — ${when}`,
-        html: emailLayout(
-          en ? `Cancellation at ${rec.business.name}` : `Annullamento presso ${rec.business.name}`,
-          en
-            ? [
-                { raw: `<strong>${escapeHtml(rec.customer?.name ?? "Client")}</strong> (${escapeHtml(rec.customer?.phone ?? "")}) cancelled <strong>${escapeHtml(rec.service?.name ?? "")}</strong> on ${when}.` },
-                "The slot is free again on your page.",
-              ]
-            : [
-                { raw: `<strong>${escapeHtml(rec.customer?.name ?? "Cliente")}</strong> (${escapeHtml(rec.customer?.phone ?? "")}) ha annullato <strong>${escapeHtml(rec.service?.name ?? "")}</strong> del ${when}.` },
-                "L'orario è di nuovo disponibile sulla tua pagina.",
-              ],
-          lang
-        ),
+        subject: tr(`Prenotazione annullata dal cliente — ${when}`, `Booking cancelled by client — ${when}`),
+        html: emailLayout(tr(`Annullamento da ${rec.business.name}`, `Cancellation at ${rec.business.name}`), [
+          { raw: tr(`<strong>${escapeHtml(rec.customer?.name ?? tr("Cliente", "Client"))}</strong> (${escapeHtml(rec.customer?.phone ?? "")}) ha annullato <strong>${escapeHtml(rec.service?.name ?? "")}</strong> di ${when}.`, `<strong>${escapeHtml(rec.customer?.name ?? tr("Cliente", "Client"))}</strong> (${escapeHtml(rec.customer?.phone ?? "")}) cancelled <strong>${escapeHtml(rec.service?.name ?? "")}</strong> on ${when}.`) },
+          tr("L'orario è di nuovo libero sulla tua pagina.", "The time is free again on your page."),
+        ]),
       });
     }
   } catch (err) {
