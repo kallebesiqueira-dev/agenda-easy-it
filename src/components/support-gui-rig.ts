@@ -26,7 +26,10 @@ uniform sampler2D art;uniform vec4 look;uniform vec4 head;uniform vec4 face;unif
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
 vec4 layer(float n,vec2 q){
   if(q.x<1.||q.y<1.||q.x>1039.||q.y>1000.)return vec4(0.);
-  return texture(art,vec2(q.x/1040.,(n*590.+16.+min(q.y,925.)*.6)/1770.));
+  // Safari su iPhone può dare colore ai pixel trasparenti: niente alfa, niente colore.
+  vec4 t=texture(art,vec2(q.x/1040.,(n*590.+16.+min(q.y,925.)*.6)/1770.));
+  float s=smoothstep(.02,.07,t.a);
+  return vec4(min(t.rgb,vec3(t.a)),t.a)*s;
 }
 vec4 over(vec4 a,vec4 b){return b+a*(1.-b.a);}
 const float TILT=.297;
