@@ -24,12 +24,14 @@ precision highp float;
 in vec2 p;out vec4 o;
 uniform sampler2D art;uniform vec4 look;uniform vec4 head;uniform vec4 face;uniform vec4 body;uniform float clip;
 mat2 rot(float a){float c=cos(a),s=sin(a);return mat2(c,-s,s,c);}
+// Livello di dettaglio unico per tutto il disegno. Con texture() il browser lo deduce dai
+// pixel vicini e, dove il livello finisce, alcuni iPhone disegnano una linea sul bordo.
+float lod=0.;
 vec4 layer(float n,vec2 q){
-  if(q.x<1.||q.y<1.||q.x>1039.||q.y>1000.)return vec4(0.);
-  // Safari su iPhone può dare colore ai pixel trasparenti: niente alfa, niente colore.
-  vec4 t=texture(art,vec2(q.x/1040.,(n*590.+16.+min(q.y,925.)*.6)/1770.));
-  float s=smoothstep(.02,.07,t.a);
-  return vec4(min(t.rgb,vec3(t.a)),t.a)*s;
+  vec2 c=clamp(q,vec2(1.),vec2(1039.,925.));
+  vec4 t=textureLod(art,vec2(c.x/1040.,(n*590.+16.+c.y*.6)/1770.),lod);
+  vec2 far=max(-q,q-vec2(1040.,1000.));
+  return vec4(min(t.rgb,vec3(t.a)),t.a)*smoothstep(.02,.07,t.a)*step(max(far.x,far.y),0.);
 }
 vec4 over(vec4 a,vec4 b){return b+a*(1.-b.a);}
 const float TILT=.297;
@@ -52,6 +54,7 @@ vec2 eye(vec2 q,vec2 c,vec2 r,vec2 iris,float shut){
   return q;
 }
 void main(){
+  lod=max(0.,log2(abs(dFdx(p.x))*.6));
   float k=clamp((930.-p.y)/300.,0.,1.4);
   // corpo
   vec2 b=p;b.y+=body.x*5.*k;b.x-=look.x*5.*k;
