@@ -74,26 +74,26 @@
 .ld-ticks svg { color: var(--lime); }
 
 /* Imagem solta do hero */
-.ld-loose { --rx: 3deg; --ry: 8deg; height: clamp(500px, 50vw, 720px); perspective: 1500px; }
-.ld-loose-3d { position: relative; width: 100%; max-width: 620px; height: 100%; margin-inline: auto; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.6s ease-out; }
+.ld-loose { --rx: 3deg; --ry: 8deg; --alt: clamp(500px, 50vw, 720px); height: var(--alt); perspective: 1500px; }
+.ld-loose-3d { position: relative; width: 100%; max-width: calc(var(--alt) * 0.86); height: 100%; margin-inline: auto; transform-style: preserve-3d; transform: rotateX(var(--rx)) rotateY(var(--ry)); transition: transform 0.6s ease-out; }
 .ld-dev { position: absolute; padding: 9px; border-radius: 46px; background: linear-gradient(150deg, #3b3745, #0d0c11); box-shadow: inset 0 0 0 1.5px rgb(255 255 255 / 0.2), 0 60px 90px -30px rgb(8 0 36 / 0.85); }
-.ld-dev img { width: 100%; height: 100%; border-radius: 38px; object-fit: cover; object-position: top; }
-.ld-dev.is-front { top: 5%; left: 7%; width: 47%; height: 90%; max-width: 310px; transform: translateZ(70px) rotate(-6deg); }
-.ld-dev.is-back { top: 13%; right: 5%; width: 41%; height: 77%; max-width: 270px; transform: translateZ(-70px) rotate(9deg); }
+.ld-dev img { display: block; width: 100%; height: auto; border-radius: 38px; }
+.ld-dev.is-front { top: 2%; left: 0; width: calc(var(--alt) * 0.4); transform: translateZ(70px) rotate(-5deg); }
+.ld-dev.is-back { top: 13%; right: -3%; width: calc(var(--alt) * 0.345); transform: translateZ(-70px) rotate(7deg); }
 .ld-obj { position: absolute; animation: ld-float 6s ease-in-out infinite; }
-.ld-obj.is-cal { right: 0; bottom: 4%; width: 27%; transform: translateZ(130px); }
-.ld-obj.is-clock { top: 0; left: 47%; width: 20%; transform: translateZ(20px); animation-delay: -3s; }
+.ld-obj.is-cal { right: -3%; bottom: 0; width: 22%; transform: translateZ(130px); }
+.ld-obj.is-clock { top: 0; left: 47%; width: 17%; transform: translateZ(20px); animation-delay: -3s; }
 .ld-chip { position: absolute; display: flex; align-items: center; gap: 11px; padding: 11px 18px 11px 11px; border-radius: 19px; font-size: 14px; line-height: 1.25; white-space: nowrap; }
 .ld-chip b { display: block; font-weight: 700; }
 .ld-chip > span { display: grid; flex: none; width: 38px; height: 38px; place-items: center; border-radius: 12px; }
-.ld-chip.is-a { bottom: 15%; left: -3%; background: var(--lime); color: var(--ink); transform: translateZ(150px) rotate(-4deg); }
+.ld-chip.is-a { bottom: 5%; left: -5%; background: var(--lime); color: var(--ink); transform: translateZ(150px) rotate(-4deg); }
 .ld-chip.is-a > span { background: var(--ink); color: var(--lime); }
-.ld-chip.is-b { top: 25%; right: -1%; background: #fff; color: var(--ink); transform: translateZ(110px) rotate(4deg); }
+.ld-chip.is-b { top: 5%; right: -2%; background: #fff; color: var(--ink); transform: translateZ(110px) rotate(4deg); }
 .ld-chip.is-b > span { background: var(--orange); }
 @media (max-width: 519px) {
-  .ld-loose { --rx: 0deg; --ry: 4deg; height: 128vw; max-height: 520px; }
+  .ld-loose { --rx: 0deg; --ry: 4deg; --alt: min(122vw, 500px); }
   .ld-dev { padding: 6px; border-radius: 32px; } .ld-dev img { border-radius: 27px; }
-  .ld-dev.is-front { left: 2%; width: 52%; } .ld-dev.is-back { right: 3%; width: 46%; }
+  .ld-dev.is-front { top: 6%; left: 2%; width: calc(var(--alt) * 0.385); } .ld-dev.is-back { top: 13%; right: -1%; width: calc(var(--alt) * 0.33); }
   .ld-chip { gap: 8px; padding: 8px 13px 8px 8px; border-radius: 15px; font-size: 13px; }
   .ld-chip > span { width: 32px; height: 32px; } .ld-chip.is-a { left: 1%; } .ld-chip.is-b { right: 1%; }
 }
@@ -297,8 +297,6 @@
   .ld-btn i { width: 34px; height: 34px; }
   .ld-btn.is-ghost { justify-content: center; padding-inline: 22px; }
   .ld-cta { display: grid; gap: 10px; margin-top: 26px; }
-  .ld-dev.is-front { left: 6%; width: 50%; }
-  .ld-dev.is-back { right: 5%; width: 43%; }
   .ld-chip.is-a { left: 3%; }
   .ld-chip.is-b { right: 3%; }
   .ld-obj.is-cal { right: 3%; }
