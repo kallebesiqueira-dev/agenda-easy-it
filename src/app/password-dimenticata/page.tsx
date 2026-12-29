@@ -22,33 +22,39 @@ const COPY: Record<
     send: string;
     back: string;
     bot: string;
+    wait: string;
+    dots: string;
   }
 > = {
   it: {
     title: "Recupera password",
-    sub: "Ti invieremo un link per creare una nuova password.",
+    sub: "Ti invieremo un link per creare una nuova password. Vale anche se sei entrato con Google.",
     sent:
-      "Se esiste un account con questa e-mail, il link è stato inviato. Controlla anche la cartella spam.",
+      "Se l'account esiste, il link è stato inviato. Controlla anche lo spam. E-mail:",
     email: "E-mail",
     emailPh: "tu@esempio.com",
-    sendError: "Invio non riuscito. Controlla l'e-mail e riprova.",
+    sendError: "Invio non riuscito. Riprova tra poco.",
     sending: "Invio in corso…",
     send: "Invia link",
     back: "Torna all'accesso",
     bot: "Verifica anti-bot non superata. Riprova.",
+    wait: "Aspetta un minuto prima di chiedere un altro link.",
+    dots: "Non arriva? Verifica che l'e-mail sia uguale a quella dell'account, con gli stessi punti.",
   },
   en: {
     title: "Recover password",
-    sub: "We'll send you a link to create a new password.",
+    sub: "We'll send you a link to create a new password. It also works if you signed in with Google.",
     sent:
-      "If an account exists for this e-mail, the link has been sent. Check your spam folder too.",
+      "If the account exists, the link has been sent. Check your spam folder too. E-mail:",
     email: "E-mail",
     emailPh: "you@example.com",
-    sendError: "Couldn't send the link. Check the e-mail and try again.",
+    sendError: "Couldn't send the link. Try again in a moment.",
     sending: "Sending…",
     send: "Send link",
     back: "Back to sign in",
     bot: "Bot check failed. Please try again.",
+    wait: "Wait a minute before asking for another link.",
+    dots: "Not there? Check that the e-mail matches your account exactly, dots included.",
   },
 };
 
@@ -72,18 +78,19 @@ export default function ForgotPasswordPage() {
       return;
     }
     setLoading(true);
-    const result = await requestPasswordReset({
-      email,
-      turnstileToken,
-      redirectTo: "/auth/callback?next=/reimposta-password",
-    });
-    setTurnstileReset((value) => value + 1);
-    setLoading(false);
-    if ("error" in result) {
-      setError(result.error === "turnstile" ? t.bot : t.sendError);
-      return;
+    try {
+      const result = await requestPasswordReset({ email, turnstileToken });
+      if ("error" in result) {
+        setError(result.error === "turnstile" ? t.bot : result.error === "wait" ? t.wait : t.sendError);
+        return;
+      }
+      setSent(true);
+    } catch {
+      setError(t.sendError);
+    } finally {
+      setTurnstileReset((value) => value + 1);
+      setLoading(false);
     }
-    setSent(true);
   }
 
   return (
@@ -96,7 +103,7 @@ export default function ForgotPasswordPage() {
 
         {sent ? (
           <p className="rounded-lg bg-[var(--green-bg)] px-3 py-2 text-sm text-[var(--green)]">
-            {t.sent}
+            {t.sent} <strong className="[overflow-wrap:anywhere]">{email}</strong>. {t.dots}
           </p>
         ) : (
           <form onSubmit={onSubmit} className="space-y-3">

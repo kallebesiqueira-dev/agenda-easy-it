@@ -24,7 +24,7 @@ export function AcceptInvite({ token, email }: { token: string; email: string })
   }
 
   async function switchAccount() {
-    await createSupabaseBrowserClient().auth.signOut();
+    await createSupabaseBrowserClient().auth.signOut({ scope: "local" });
     window.location.reload();
   }
 

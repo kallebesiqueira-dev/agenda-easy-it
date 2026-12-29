@@ -1,6 +1,6 @@
 /**
  * Callback OAuth/recovery do Supabase: troca o ?code= por sessão (cookies)
- * e redireciona. Usado pelo login Google e pelo link de redefinição de senha.
+ * e redireciona. Usado pelo login Google e pela confirmação de cadastro.
  */
 
 import { NextResponse } from "next/server";
@@ -14,7 +14,7 @@ export async function GET(request: Request) {
 
   // Sem code não há troca de sessão — volta ao login em vez de honrar o next.
   if (!code) {
-    return NextResponse.redirect(new URL("/login", url.origin));
+    return NextResponse.redirect(new URL(url.searchParams.has("error") ? "/login?error=auth" : "/login", url.origin));
   }
   const supabase = await createSupabaseServerClient();
   const { error } = await supabase.auth.exchangeCodeForSession(code);

@@ -241,6 +241,8 @@ body {
 @layer base {
   :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select) { padding-inline: 14px; }
   :where(textarea) { padding: 10px 14px; }
+  /* Altura padrão em todo o app, também fora do painel (login, senha, cadastro, assinatura). */
+  :where(input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="file"]):not([type="range"]), select) { min-height: 44px; }
 }
 
 /* ---- Controlli (campi stile CTRL: bianco, bordo hairline, focus viola) ---- */
@@ -264,6 +266,9 @@ body {
   border-color: color-mix(in srgb, white 12%, var(--accent));
   box-shadow: 0 0 0 4px var(--focus-glow);
 }
+
+/* Campo dentro de uma moldura própria (senha com o olho, link da página): sem segunda borda. */
+:where(input).border-0:is(input, :hover, :focus) { border: 0; background: transparent; box-shadow: none; }
 
 select {
   appearance: none;
@@ -556,8 +561,7 @@ input[type="time"]::-webkit-calendar-picker-indicator, input[type="date"]::-webk
 }
 .auth-card .lede { margin: 6px 0 22px; font-size: 14px; color: var(--label-2); }
 input.auth-field.is-invalid,
-.auth-field.is-invalid input,
-.auth-field.is-invalid .auth-password {
+.auth-field.is-invalid input {
   border-color: var(--red);
   background: var(--red-bg);
   box-shadow: 0 0 0 4px color-mix(in srgb, var(--red) 16%, white);
@@ -590,6 +594,8 @@ input.auth-field.is-invalid,
 .turnstile-slot > div { width: min(100%, 300px); }
 
 /* Banner cookie: sopra la chat, senza coprire tutto lo schermo su desktop */
+/* No celular, a página rola o suficiente para nenhum botão ficar preso atrás do aviso. */
+@media (max-width: 639px) { html:has(.cookie-banner) body { padding-bottom: 250px; } }
 .cookie-banner {
   position: fixed;
   z-index: 70;

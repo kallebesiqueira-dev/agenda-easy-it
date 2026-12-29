@@ -23,6 +23,8 @@ const COPY: Record<
     googleError: string;
     invalid: string;
     wrongCredentials: string;
+    unavailable: string;
+    callbackError: string;
     alreadyRegistered: string;
     cannotCreate: string;
     confirmationSent: string;
@@ -44,7 +46,9 @@ const COPY: Record<
   it: {
     googleError: "Impossibile accedere con Google. Riprova.",
     invalid: "Dati non validi.",
-    wrongCredentials: "E-mail o password errati.",
+    wrongCredentials: "E-mail o password errati. Hai creato l'account con Google? Usa “Continua con Google” oppure crea una password da “Ho dimenticato la password”.",
+    unavailable: "Accesso non riuscito. Riprova tra poco.",
+    callbackError: "L'accesso non è stato completato. Riprova in questo stesso browser.",
     alreadyRegistered: "Questa e-mail ha già un account. Accedi.",
     cannotCreate: "Impossibile creare l'account. Riprova.",
     confirmationSent: "Ti abbiamo inviato un link di conferma via e-mail.",
@@ -65,7 +69,9 @@ const COPY: Record<
   en: {
     googleError: "Couldn't sign in with Google. Please try again.",
     invalid: "Invalid data.",
-    wrongCredentials: "Wrong e-mail or password.",
+    wrongCredentials: "Wrong e-mail or password. Did you sign up with Google? Use “Continue with Google” or create a password from “I forgot my password”.",
+    unavailable: "Couldn't sign in. Try again in a moment.",
+    callbackError: "Sign-in wasn't completed. Try again in this same browser.",
     alreadyRegistered: "This e-mail already has an account. Sign in instead.",
     cannotCreate: "Couldn't create the account. Please try again.",
     confirmationSent: "We've sent you a confirmation link by e-mail.",
@@ -88,22 +94,24 @@ const COPY: Record<
 export function AuthForm({
   mode,
   lang = "it",
+  callbackFailed = false,
 }: {
   mode: "login" | "signup";
   lang?: Lang;
+  callbackFailed?: boolean;
 }) {
   const t = COPY[lang];
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(callbackFailed ? t.callbackError : null);
   const [info, setInfo] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
   const [turnstileToken, setTurnstileToken] = useState("");
   const [turnstileReset, setTurnstileReset] = useState(0);
   const [turnstileOpen, setTurnstileOpen] = useState(false);
   const needsTurnstile = turnstileRequired() && !turnstileOpen;
-  const invalid = Boolean(error);
+  const invalid = Boolean(error) && error !== t.callbackError;
   const strength = passwordStrength(password);
   const strengthLabel =
     lang === "en"
@@ -126,6 +134,8 @@ export function AuthForm({
       provider: "google",
       options: {
         redirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(next)}`,
+        // Mostra sempre la scelta dell'account: evita di entrare con il Google sbagliato.
+        queryParams: { prompt: "select_account" },
       },
     });
     if (error) {
@@ -165,7 +175,7 @@ export function AuthForm({
           turnstileToken,
         });
         if ("error" in result) {
-          setError(result.error === "turnstile" ? t.bot : result.error === "invalid" ? t.invalid : t.wrongCredentials);
+          setError(result.error === "turnstile" ? t.bot : result.error === "invalid" ? t.invalid : result.error === "unavailable" ? t.unavailable : t.wrongCredentials);
           return;
         }
         const next = safeNextPath(new URLSearchParams(window.location.search).get("next"));
