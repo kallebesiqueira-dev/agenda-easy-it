@@ -141,7 +141,7 @@ export function CookieConsent({ initial }: { initial: ConsentValue | null }) {
               </label>
             </div>
           )}
-          <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <div className="mt-3 flex flex-wrap gap-2 max-sm:[&>button:nth-child(3)]:basis-full sm:flex-nowrap">
             <button type="button" className="ui-press min-h-11 flex-1 rounded-full bg-tint px-4 text-[14px] font-semibold" onClick={() => { writeConsent("all"); setOpen(false); }}>
               {t.accept}
             </button>

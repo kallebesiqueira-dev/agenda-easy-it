@@ -78,7 +78,8 @@ export function UserMenu({
 
   async function signOut() {
     const supabase = createSupabaseBrowserClient();
-    await supabase.auth.signOut();
+    // Só este aparelho: o padrão do Supabase encerra a conta em todos.
+    await supabase.auth.signOut({ scope: "local" });
     router.push("/login");
     router.refresh();
   }

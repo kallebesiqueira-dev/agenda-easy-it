@@ -97,7 +97,7 @@ export function OnboardingForm() {
         <span className="mb-1 block text-sm font-medium">
           {tr("Indirizzo della tua pagina", "Your page address")}
         </span>
-        <div className="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 py-2 focus-within:border-[var(--accent)]">
+        <div className="flex items-center gap-1 rounded-[var(--radius-control)] border border-[var(--border)] bg-[var(--surface)] px-3 focus-within:border-[var(--accent)]">
           <span className="text-sm text-[var(--label-3)]">agendaeasy.it/</span>
           <input
             required

@@ -14,12 +14,13 @@ export async function generateMetadata(): Promise<Metadata> {
 }
 
 interface Props {
-  searchParams: Promise<{ next?: string }>;
+  searchParams: Promise<{ next?: string; error?: string }>;
 }
 
 export default async function LoginPage({ searchParams }: Props) {
   const lang = await getLang();
-  const next = safeNextPath((await searchParams).next, "");
+  const params = await searchParams;
+  const next = safeNextPath(params.next, "");
   const invited = next.startsWith("/invito/");
   const t =
     lang === "en"
@@ -43,7 +44,7 @@ export default async function LoginPage({ searchParams }: Props) {
         <LanguageSwitcher current={lang} />
       </div>
       <p className="lede">{invited ? (lang === "en" ? "Sign in to accept your team invite." : "Accedi per accettare l'invito del tuo team.") : t.sub}</p>
-      <AuthForm mode="login" lang={lang} />
+      <AuthForm mode="login" lang={lang} callbackFailed={Boolean(params.error)} />
       <p className="mt-4 text-center text-sm text-zinc-500">
         {t.noAccount}{" "}
         <Link href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"} className="font-semibold text-zinc-900 underline decoration-[var(--tint)]/50 underline-offset-4 hover:decoration-[var(--tint)]">

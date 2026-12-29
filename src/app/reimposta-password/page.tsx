@@ -1,12 +1,13 @@
 "use client";
 
 /**
- * Destinazione del link di recupero: l'utente arriva già con la sessione
- * (/auth/callback ha scambiato il code) e imposta la nuova password.
+ * Destinazione del link di recupero. Il token sta dopo il # e si usa solo al
+ * salvataggio: i lettori di posta che aprono i link da soli non lo consumano.
  */
 
 import { IconEye, IconEyeOff } from "@/components/icons";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import Link from "next/link";
 import { AuthShell } from "@/components/auth/auth-shell";
 import { LanguageSwitcher } from "@/components/language-switcher";
 import type { Lang } from "@/lib/i18n";
@@ -25,6 +26,10 @@ const COPY: Record<
     saveError: string;
     saving: string;
     save: string;
+    used: string;
+    same: string;
+    weak: string;
+    again: string;
   }
 > = {
   it: {
@@ -38,6 +43,10 @@ const COPY: Record<
       "Salvataggio non riuscito. Il link potrebbe essere scaduto — richiedine uno nuovo.",
     saving: "Salvataggio…",
     save: "Salva nuova password",
+    used: "Questo link è già stato usato o è scaduto. Richiedine uno nuovo.",
+    same: "È già la tua password attuale. Scegline un'altra o torna all'accesso.",
+    weak: "Password debole. Usa almeno 8 caratteri, con lettere e numeri.",
+    again: "Richiedi un nuovo link",
   },
   en: {
     title: "New password",
@@ -50,6 +59,10 @@ const COPY: Record<
       "Couldn't save. The link may have expired — request a new one.",
     saving: "Saving…",
     save: "Save new password",
+    used: "This link was already used or has expired. Request a new one.",
+    same: "That's already your current password. Choose another or go back to sign in.",
+    weak: "Weak password. Use at least 8 characters, with letters and numbers.",
+    again: "Request a new link",
   },
 };
 
@@ -60,16 +73,27 @@ export default function ResetPasswordPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+  const verified = useRef(false);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
     setLoading(true);
     const supabase = createSupabaseBrowserClient();
+    const token = new URLSearchParams(window.location.hash.slice(1)).get("token");
+    if (token && !verified.current) {
+      const { error } = await supabase.auth.verifyOtp({ token_hash: token, type: "recovery" });
+      if (error) {
+        setLoading(false);
+        setError(t.used);
+        return;
+      }
+      verified.current = true;
+    }
     const { error } = await supabase.auth.updateUser({ password });
     setLoading(false);
     if (error) {
-      setError(t.saveError);
+      setError(error.code === "same_password" ? t.same : error.code === "weak_password" ? t.weak : t.saveError);
       return;
     }
     window.location.assign("/dashboard");
@@ -118,6 +142,11 @@ export default function ResetPasswordPage() {
             {loading ? t.saving : t.save}
           </button>
         </form>
+        <p className="mt-4 text-center text-sm">
+          <Link href="/password-dimenticata" className="font-semibold text-zinc-900 underline decoration-[var(--tint)]/50 underline-offset-4 hover:decoration-[var(--tint)]">
+            {t.again}
+          </Link>
+        </p>
     </AuthShell>
   );
 }
